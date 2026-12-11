@@ -95,6 +95,9 @@ private:
                                    const int pixelWidth,
                                    const int fontSize,
                                    const int hardLimit);
+   string                  FitKey(const string text,
+                                  const int pixelWidth,
+                                  const int fontSize);
    void                    RecomputeLayout();
    bool                    RenderPois();
 
@@ -485,8 +488,24 @@ void CAKapexUIManager::ApplyTabs()
 void CAKapexUIManager::ApplyRows()
   {
    const int bulletX=m_layout.x+m_layout.padding;
-   const int keyX=bulletX+m_layout.bulletSize+m_layout.gap;
+   const int columnGap=MathMax(5,m_layout.gap/2);
    int rowY=m_layout.contentTop;
+
+   int maxKeyLength=0;
+   for(int i=0; i<m_rowCount; i++)
+     {
+      const int length=StringLen(m_rowKey[i]);
+      if(length>maxKeyLength)
+         maxKeyLength=length;
+     }
+
+   int keyWidth=(int)MathRound((double)maxKeyLength*
+                               (double)m_layout.bodyFont*0.85)+4;
+   keyWidth=AKapexClampInt(keyWidth,24,m_layout.keyWidth);
+
+   const int keyX=bulletX+m_layout.bulletSize+columnGap;
+   const int valueX=keyX+keyWidth+columnGap;
+   const int valueWidth=(m_layout.x+m_layout.width-m_layout.padding)-valueX;
 
    for(int i=0; i<AKAPEX_CONTENT_ROWS; i++)
      {
@@ -500,13 +519,13 @@ void CAKapexUIManager::ApplyRows()
               hasRow ? m_layout.bulletSize : 0,
               accent,accent,false);
 
-      const string keyText=(hasRow ? FitText(m_rowKey[i],m_layout.keyWidth,m_layout.bodyFont,18) : "");
-      const string valueText=(hasRow ? FitText(m_rowValue[i],m_layout.valueWidth,m_layout.bodyFont,48) : "");
+      const string keyText=(hasRow ? FitKey(m_rowKey[i],keyWidth,m_layout.bodyFont) : "");
+      const string valueText=(hasRow ? FitText(m_rowValue[i],valueWidth,m_layout.bodyFont,48) : "");
 
       const int textY=rowY+(m_layout.rowHeight/2);
       SetLabel("row_key_"+index,keyX,textY,keyText,
                m_layout.bodyFont,m_theme.textSecondary,ANCHOR_LEFT);
-      SetLabel("row_value_"+index,m_layout.valueX,textY,valueText,
+      SetLabel("row_value_"+index,valueX,textY,valueText,
                m_layout.bodyFont,(hasRow ? m_rowValueColor[i] : m_theme.textPrimary),ANCHOR_LEFT);
 
       const bool clickable=(m_state.activeTab==AKAPEX_TAB_ATLAS &&
@@ -615,7 +634,7 @@ void CAKapexUIManager::ApplyInspector()
          inspectorY=fallbackY;
      }
 
-   const int width=m_layout.width;
+   const int width=MathMax(220,m_layout.width-(m_layout.padding*2));
    SetRect("insp_bg",inspectorX,inspectorY,width,inspectorHeight,
            m_theme.panelBgAlt,m_theme.border,false);
 
@@ -627,21 +646,31 @@ void CAKapexUIManager::ApplyInspector()
    if(digits<=0)
       digits=5;
 
-   const string keys[6]={"Symbol","Type","Direction","Status","Price","Lineage"};
+   const string keys[6]={"Symbol","Type","Dir","Price","Mid","Lineage"};
    const string values[6]=
      {
       poi.symbol+" · "+AKapexPoiTimeframeText(poi.timeframe),
       AKapexPoiTypeText(poi.type),
-      AKapexDirectionText(poi.direction),
+      AKapexDirectionText(poi.direction)+" · "+
       AKapexPoiStatusText(poi.status)+(poi.isDemoData ? " · DEMO" : " · LIVE"),
-      DoubleToString(poi.priceHigh,digits)+" / "+DoubleToString(poi.priceLow,digits)+
-      " · mid "+DoubleToString(poi.Midpoint(),digits),
+      DoubleToString(poi.priceHigh,digits)+" / "+DoubleToString(poi.priceLow,digits),
+      DoubleToString(poi.Midpoint(),digits),
       LineageText(poi)
      };
 
-   const int keyWidth=AKapexClampInt((m_layout.keyWidth*2)/3,60,110);
-   const int valueX=inspectorX+padding+keyWidth;
-   const int valueWidth=width-(padding*2)-keyWidth;
+   int inspectorKeyWidth=0;
+   for(int i=0; i<6; i++)
+     {
+      const int length=StringLen(keys[i]);
+      if(length>inspectorKeyWidth)
+         inspectorKeyWidth=length;
+     }
+   const int columnGap=MathMax(8,m_layout.gap);
+   int keyWidth=(int)MathRound((double)inspectorKeyWidth*
+                               (double)m_layout.bodyFont*0.85)+4;
+   keyWidth=AKapexClampInt(keyWidth,58,m_layout.keyWidth);
+   const int valueX=inspectorX+padding+keyWidth+columnGap;
+   const int valueWidth=width-(padding*2)-keyWidth-columnGap;
    int rowY=inspectorY+padding+titleHeight+m_layout.gap;
 
    for(int i=0; i<6; i++)
@@ -649,7 +678,7 @@ void CAKapexUIManager::ApplyInspector()
       const string index=IntegerToString(i);
       const int textY=rowY+(rowHeight/2);
       SetLabel("insp_key_"+index,inspectorX+padding,textY,
-               FitText(keys[i],keyWidth,m_layout.bodyFont,16),
+               FitKey(keys[i],keyWidth,m_layout.bodyFont),
                m_layout.bodyFont,m_theme.textSecondary,ANCHOR_LEFT);
       SetLabel("insp_val_"+index,valueX,textY,
                FitText(values[i],valueWidth,m_layout.bodyFont,48),
@@ -990,6 +1019,25 @@ string CAKapexUIManager::FitText(const string text,
       maxChars=hardLimit;
    if(maxChars<4)
       maxChars=4;
+
+   if(StringLen(text)<=maxChars)
+      return(text);
+
+   return(StringSubstr(text,0,MathMax(1,maxChars-3))+"...");
+  }
+
+//+------------------------------------------------------------------+
+string CAKapexUIManager::FitKey(const string text,
+                                const int pixelWidth,
+                                const int fontSize)
+  {
+   if(text=="")
+      return("");
+
+   int maxChars=(int)MathFloor((double)(pixelWidth-2)/
+                               (MathMax(7,fontSize)*0.72));
+   if(maxChars<3)
+      maxChars=3;
 
    if(StringLen(text)<=maxChars)
       return(text);

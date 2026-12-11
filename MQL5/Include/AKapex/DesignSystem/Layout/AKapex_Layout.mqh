@@ -105,7 +105,7 @@ void AKapexFillMetrics(const double scale,
    if(widthCap<220)
       widthCap=availableWidth;
 
-   int desiredWidth=(int)MathRound(300.0*s);
+   int desiredWidth=(int)MathRound(260.0*s);
    m.width=MathMin(desiredWidth,widthCap);
    if(m.width<200 && availableWidth>=200)
       m.width=200;
