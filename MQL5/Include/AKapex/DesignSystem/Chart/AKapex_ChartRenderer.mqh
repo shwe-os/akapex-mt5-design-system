@@ -24,6 +24,7 @@ private:
                                      const datetime time2,
                                      const double price2,
                                      const color lineColor,
+                                     const int lineStyle,
                                      const int lineWidth);
    bool              EnsureText(CAKapexObjectRegistry &registry,
                                 const string suffix,
@@ -33,7 +34,13 @@ private:
                                 const color textColor,
                                 const int fontSize);
    color             PoiColor(const AKapexPoi &poi,const AKapexTheme &theme);
-   int               PoiWidth(const AKapexPoi &poi,const long selectedPoiId);
+   int               PoiWidth(const AKapexPoi &poi,const long selectedPoiId,
+                              const bool isEntry);
+   int               PoiLineStyle(const AKapexPoi &poi,
+                                  const bool hasChildren);
+   bool              HasChildren(const AKapexPoi &pois[],
+                                 const int count,
+                                 const long id);
 
 public:
                      CAKapexChartRenderer();
@@ -82,7 +89,13 @@ color CAKapexChartRenderer::PoiColor(const AKapexPoi &poi,const AKapexTheme &the
    if(poi.status==AKAPEX_POI_STATUS_INVALIDATED ||
       poi.status==AKAPEX_POI_STATUS_EXPIRED ||
       poi.status==AKAPEX_POI_STATUS_ARCHIVED)
-      return(theme.textMuted);
+      return(theme.poiInvalidated);
+
+   if(poi.status==AKAPEX_POI_STATUS_MITIGATED)
+      return(theme.poiMitigated);
+
+   if(poi.status==AKAPEX_POI_STATUS_TOUCHED)
+      return(theme.poiTouched);
 
    switch(poi.direction)
      {
@@ -94,13 +107,48 @@ color CAKapexChartRenderer::PoiColor(const AKapexPoi &poi,const AKapexTheme &the
   }
 
 //+------------------------------------------------------------------+
-int CAKapexChartRenderer::PoiWidth(const AKapexPoi &poi,const long selectedPoiId)
+int CAKapexChartRenderer::PoiWidth(const AKapexPoi &poi,
+                                   const long selectedPoiId,
+                                   const bool isEntry)
   {
    if(poi.id==selectedPoiId)
       return(3);
-   if(poi.status==AKAPEX_POI_STATUS_ACTIVE)
+   if(poi.status==AKAPEX_POI_STATUS_ACTIVE || isEntry)
       return(2);
    return(1);
+  }
+
+//+------------------------------------------------------------------+
+int CAKapexChartRenderer::PoiLineStyle(const AKapexPoi &poi,
+                                       const bool hasChildren)
+  {
+   if(poi.status==AKAPEX_POI_STATUS_INVALIDATED ||
+      poi.status==AKAPEX_POI_STATUS_EXPIRED ||
+      poi.status==AKAPEX_POI_STATUS_ARCHIVED ||
+      poi.status==AKAPEX_POI_STATUS_MITIGATED)
+      return(STYLE_DOT);
+
+   if(poi.status==AKAPEX_POI_STATUS_TOUCHED)
+      return(STYLE_DASHDOT);
+
+   //--- HTF parent zones use a dashed outline; children use solid.
+   if(hasChildren && poi.parentId==0)
+      return(STYLE_DASH);
+
+   return(STYLE_SOLID);
+  }
+
+//+------------------------------------------------------------------+
+bool CAKapexChartRenderer::HasChildren(const AKapexPoi &pois[],
+                                       const int count,
+                                       const long id)
+  {
+   for(int i=0; i<count; i++)
+     {
+      if(pois[i].parentId==id && pois[i].id!=id)
+         return(true);
+     }
+   return(false);
   }
 
 //+------------------------------------------------------------------+
@@ -111,6 +159,7 @@ bool CAKapexChartRenderer::EnsureRectangle(CAKapexObjectRegistry &registry,
                                            const datetime time2,
                                            const double price2,
                                            const color lineColor,
+                                           const int lineStyle,
                                            const int lineWidth)
   {
    const string name=registry.MakeName(suffix);
@@ -125,7 +174,7 @@ bool CAKapexChartRenderer::EnsureRectangle(CAKapexObjectRegistry &registry,
    ObjectMove(m_chartId,name,1,time2,price2);
 
    ObjectSetInteger(m_chartId,name,OBJPROP_COLOR,lineColor);
-   ObjectSetInteger(m_chartId,name,OBJPROP_STYLE,STYLE_SOLID);
+   ObjectSetInteger(m_chartId,name,OBJPROP_STYLE,lineStyle);
    ObjectSetInteger(m_chartId,name,OBJPROP_WIDTH,lineWidth);
    ObjectSetInteger(m_chartId,name,OBJPROP_FILL,false);
    ObjectSetInteger(m_chartId,name,OBJPROP_BACK,true);
@@ -239,13 +288,16 @@ bool CAKapexChartRenderer::Render(CAKapexObjectRegistry &registry,
          continue;
 
       const string id=IntegerToString(poi.id);
+      const bool hasChildren=HasChildren(pois,count,poi.id);
+      const bool isEntry=(poi.parentId>0 && !hasChildren);
       const color lineColor=PoiColor(poi,theme);
-      const int lineWidth=PoiWidth(poi,selectedPoiId);
+      const int lineStyle=PoiLineStyle(poi,hasChildren);
+      const int lineWidth=PoiWidth(poi,selectedPoiId,isEntry);
 
       if(!EnsureRectangle(registry,"poi_"+id,
                           poi.timeStart,poi.priceLow,
                           poi.timeEnd,poi.priceHigh,
-                          lineColor,lineWidth))
+                          lineColor,lineStyle,lineWidth))
          return(false);
 
       datetime labelTime=poi.timeEnd;
@@ -277,6 +329,8 @@ bool CAKapexChartRenderer::Render(CAKapexObjectRegistry &registry,
       usedLabelCount++;
 
       string text=AKapexPoiTimeframeText(poi.timeframe);
+      if(isEntry)
+         text="E "+text;
       if(poi.id==selectedPoiId)
          text=text+" *";
 

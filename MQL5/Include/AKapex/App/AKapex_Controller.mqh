@@ -119,7 +119,7 @@ void CAKapexController::RefreshContext()
    m_state.chartHeight=(int)ChartGetInteger(m_state.chartId,CHART_HEIGHT_IN_PIXELS,0);
    m_state.symbol=ChartSymbol(m_state.chartId);
    m_state.timeframe=ChartPeriod(m_state.chartId);
-   m_state.filterSymbol=m_state.symbol;
+   m_state.SetFilterSymbol(m_state.symbol);
   }
 
 //+------------------------------------------------------------------+
@@ -330,8 +330,12 @@ void CAKapexController::OnChartEvent(const int id,
    if(!m_initialized)
       return;
 
-   if(id==CHARTEVENT_OBJECT_CLICK)
+   if(id==CHARTEVENT_CLICK)
+      m_ui.HandleChartClick((int)lparam,(int)dparam);
+   else if(id==CHARTEVENT_OBJECT_CLICK)
       m_ui.HandleClick(sparam);
+   else if(id==CHARTEVENT_MOUSE_WHEEL)
+      m_ui.HandleMouseWheel(lparam,dparam);
    else if(id==CHARTEVENT_KEYDOWN)
       m_ui.HandleKey(lparam);
    else if(id==CHARTEVENT_CHART_CHANGE)

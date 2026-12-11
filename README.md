@@ -7,15 +7,17 @@ A self-contained, native MQL5 design-system starter for MetaTrader 5.
 ## What is included
 
 - Native MT5 chart-object UI (no browser, web server, DLL, or external GUI library).
-- Dark and light themes, with the theme toggle in the footer.
+- Dark and light themes, with the theme toggle in Settings.
 - Compact fixed-density layout with small typography.
 - Basic DPI-aware layout calculation.
 - AKapex-owned chart-object registry and selective cleanup.
-- Overview, Atlas, and Events tabs.
+- Home grid with Overview, Atlas, Events, and Settings workspaces.
 - Demonstration time/price overlays for all nine standard timeframes (M1, M5, M15, M30, H1, H4, D1, W1, MN1).
 - Phase 1 architecture: domain models, in-memory repositories, app state with dirty flags, and a controller.
 - Phase 2 engine: bounded bar-driven POI detection, H4 → H1 → M15 hierarchy, lifecycle status evaluation, and label lane allocation.
 - Phase 3 Atlas browser: timeframe/direction/status filters, row selection, chart focus, and a detail/lineage inspector.
+- Phase 3.1 hardening: filter-state encapsulation, selection consistency, chart price fit, and semantic parent/child/status styling.
+- Phase 3.3 navigation: two-level Home/workspace model, 2x2 launcher grid, Back navigation, Settings workspace, single-card Atlas, and internal scrolling.
 - Model-driven panel rows and chart overlays; live detection is used when market bars are available, with an explicit demo fallback.
 - Chart-resize handling through `CHARTEVENT_CHART_CHANGE`.
 - Dirty-driven updates; `OnTick()` does not rebuild the UI.
@@ -45,12 +47,15 @@ The include tree must end up like this:
 
 ## Use
 
+- **HOME**: AKAPEX title and a 2x2 workspace grid: Overview, Atlas, Events, Settings.
 - **OVERVIEW**: model-driven POI map summary; Source reports `Live detector`, `Demo repository`, `Mixed data`, or `No POIs`.
-- **ATLAS**: interactive POI browser with timeframe/direction/status filters, bounded rows, selected-row emphasis, chart focus, and a detail/lineage inspector.
+- **ATLAS**: single-card POI browser with timeframe/direction/status filters, selected-row emphasis, chart focus, inline details, and internal scrolling. No pagination.
 - **EVENTS**: demo events linked to sample POI IDs.
-- **DARK/LIGHT**: compact footer button that switches the UI theme.
+- **SETTINGS**: theme and panel information; the theme toggle lives here.
 - **InpEnableRealDetection**: `true` runs the real detector; `false` forces demo data.
 - Atlas filters: `TF`, `DIR`, and `STAT` footer buttons; hotkeys `F` / `G` / `H`, reset with `R`.
+- Atlas focus: select a row to centre its time; `Y` fits the price zone, `U` exits price focus.
+- Navigation: `1` Overview, `2` Atlas, `3` Events, `4` Settings; `Esc` or `Backspace` returns Home.
 - The panel is always compact; there is no density control or duplicate platform information.
 
 The chart overlays are detected POI zones when market bars are available, with demo POI zones as an explicit fallback. They are analysis examples and not trading recommendations.
@@ -62,7 +67,7 @@ Phase 1 separates the application into four layers:
 - `Domain/`: pure `AKapexPoi` and `AKapexEvent` models plus enums. No UI or trading dependencies.
 - `Data/`: in-memory `CAKapexPoiRepository` and `CAKapexEventRepository`, including explicit demo providers.
 - `Engine/`: `CAKapexPoiDetector` (bar-driven order block/FVG/swing detection) and `CAKapexPoiLifecycle` (active/touched/mitigated/invalidated).
-- `App/`: `CAKapexAppState` (tabs, selection, filters, theme, dirty flags) and `CAKapexController` (state, repositories, engine, event routing, new-bar gating).
+- `App/`: `CAKapexAppState` (navigation view, selection, filters, theme, dirty flags) and `CAKapexController` (state, repositories, engine, event routing, new-bar gating).
 - `DesignSystem/`: reusable presentation only.
   - `Core/AKapex_ObjectRegistry.mqh`: tracks only objects created by this EA instance.
   - `Theme/AKapex_Theme.mqh`: semantic colors.
@@ -99,7 +104,10 @@ market bars -> CAKapexPoiDetector -> CAKapexPoiRepository
 - Compiled in MetaEditor 5.0.0.6380 (build 6380): **0 errors, 0 warnings**.
 - Phase 2 runtime checked on a live demo chart: real detection reported 20 POIs, Source showed `Live detector`, the selected M1 order block was highlighted, and the chart rendered model-driven zones.
 - Phase 3 runtime checked: `ATLAS 20`, bounded browser rows with `LIVE` tags, footer filters, selected-row marker, and the detail/lineage inspector.
+- Phase 3.1 runtime checked: filter encapsulation, selection consistency, and semantic POI hierarchy. Owned object count at init: 80 before the navigation redesign.
+- Phase 3.2 acceptance checked with real mouse input: full-row selection, filters, `Y` / `U`, EA removal and re-attach, and a narrow chart. Full results: `docs/design-system/PHASE3_2_ACCEPTANCE.md`.
+- Phase 3.3 runtime checked: Home 2x2 grid, Back navigation, Settings, single-card Atlas without pagination, internal wheel scrolling, and 89 init objects after the redesign. Details: `docs/design-system/PHASE3_3_NAVIGATION.md`.
 - Demo fallback remains available through `InpEnableRealDetection = false` or when required bars are missing.
-- Remaining manual checks: click interaction, object cleanup after removal, label-lane readability under heavy overlap, and the other DPI/resolution combinations in `docs/design-system/MT5_MANUAL_TESTS.md`.
+- Remaining manual checks: DPI scales other than 175%, label-lane readability under heavy overlap, and the other resolution combinations in `docs/design-system/MT5_MANUAL_TESTS.md`.
 
 The demo is intended for a test chart. Attach `AKapex` first; do not replace a production EA until the manual checklist passes.

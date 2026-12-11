@@ -136,7 +136,9 @@ void CAKapexObjectRegistry::PurgeOrphans()
    for(int i=total-1; i>=0; i--)
      {
       const string name=ObjectName(m_chartId,i,-1);
-      if(StringFind(name,m_prefix,0)==0)
+      if(StringFind(name,m_prefix,0)==0 ||
+         StringFind(name,"AKAPEX_DS_",0)==0 ||
+         StringFind(name,"APEX_DS_",0)==0)
          ObjectDelete(m_chartId,name);
      }
   }

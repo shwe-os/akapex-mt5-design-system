@@ -44,6 +44,11 @@ struct AKapexTheme
    color zoneBull;
    color zoneBear;
    color zoneNeutral;
+
+   //--- POI lifecycle states.
+   color poiTouched;
+   color poiMitigated;
+   color poiInvalidated;
   };
 
 //+------------------------------------------------------------------+
@@ -83,6 +88,10 @@ void AKapexThemeDark(AKapexTheme &theme)
    theme.zoneBull         = C'20,66,48';
    theme.zoneBear         = C'78,34,36';
    theme.zoneNeutral      = C'34,46,62';
+
+   theme.poiTouched       = C'226,167,66';
+   theme.poiMitigated     = C'163,172,184';
+   theme.poiInvalidated   = C'116,126,140';
   }
 
 //+------------------------------------------------------------------+
@@ -122,6 +131,10 @@ void AKapexThemeLight(AKapexTheme &theme)
    theme.zoneBull         = C'198,229,212';
    theme.zoneBear         = C'241,207,207';
    theme.zoneNeutral      = C'214,222,234';
+
+   theme.poiTouched       = C'168,110,14';
+   theme.poiMitigated     = C'82,92,106';
+   theme.poiInvalidated   = C'124,134,148';
   }
 
 //+------------------------------------------------------------------+

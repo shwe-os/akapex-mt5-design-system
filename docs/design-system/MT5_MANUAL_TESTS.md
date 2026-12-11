@@ -54,6 +54,39 @@ Run this checklist in the actual MetaTrader 5 terminal after compiling the demo 
 - [ ] Inspector shows ID, symbol/timeframe, type, direction, status, price high/low/mid, and lineage.
 - [ ] Inspector hides on Overview/Events or when no POI is selected.
 
+## Phase 3.1 hardening
+
+Phase 3.3 navigation note: the horizontal tabs, footer theme button, and Atlas pagination were replaced by Home/workspace navigation and a single-card scroll view. See `docs/design-system/PHASE3_3_NAVIGATION.md`; use the checks below for the legacy Atlas behaviors that still apply.
+
+- [ ] Atlas pagination shows three rows and `current / total`.
+- [ ] `<<` / `>>` and `[` / `]` page controls work only in Atlas.
+- [ ] Filter changes reset Atlas to page 0.
+- [ ] Selection is preserved when still filtered; cleared when excluded.
+- [ ] Empty filter result shows `No POIs / Adjust filters` and `0 / 0`.
+- [ ] `Y` fits the selected price zone; `U` exits price focus and restores the prior scale mode.
+- [ ] Normal focus preserves the user chart scale.
+- [ ] Parent zones are dashed; child zones solid; entry zones show `E`.
+- [ ] Touched/mitigated/invalidated states are visually distinct.
+- [ ] `F/G/H/R` shortcuts only act in Atlas.
+- [ ] External non-APEX objects are preserved.
+
+Phase 3.2 status: the items above were exercised with real mouse input on 2026-12-11 at 175% DPI. See `docs/design-system/PHASE3_2_ACCEPTANCE.md` for the PASS / FAIL / NOT RUN table and screenshots.
+
+## Phase 3.3 navigation
+
+- [ ] Home shows AKAPEX and a 2x2 grid: Overview, Atlas, Events, Settings.
+- [ ] No horizontal tabs and no footer theme button.
+- [ ] Every workspace shows `< Back`, a title, and a summary.
+- [ ] Back and `Esc` return Home.
+- [ ] Atlas is one card, with no pagination row or page buttons.
+- [ ] Atlas details appear inside the same card after the POI list.
+- [ ] Mouse wheel and scrollbar click scroll the card without moving the chart.
+- [ ] Atlas filters remain fixed at the bottom while scrolling.
+- [ ] Settings shows Theme, Panel, Scale, and Home rows.
+- [ ] `1` / `2` / `3` / `4` open the four workspaces.
+- [ ] Filters, selected POI, and scroll positions survive Home/Back navigation.
+- [ ] Leaving Atlas does not reset the filter state.
+
 ## Visual quality
 
 - [ ] Test chart widths around 1024, 1280, 1440, and 1920 pixels.

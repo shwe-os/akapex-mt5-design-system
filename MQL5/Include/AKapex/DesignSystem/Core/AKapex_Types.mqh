@@ -19,7 +19,8 @@ enum ENUM_AKAPEX_TAB
    AKAPEX_TAB_ATLAS = 1,
    AKAPEX_TAB_EVENTS = 2,
    AKAPEX_TAB_STRATEGY = 3,
-   AKAPEX_TAB_RISK = 4
+   AKAPEX_TAB_RISK = 4,
+   AKAPEX_TAB_SETTINGS = 5
   };
 
 //+------------------------------------------------------------------+
@@ -34,9 +35,10 @@ string AKapexTabName(const ENUM_AKAPEX_TAB tab)
   {
    switch(tab)
      {
-      case AKAPEX_TAB_ATLAS:  return("ATLAS");
-      case AKAPEX_TAB_EVENTS: return("EVENTS");
-      default:              return("OVERVIEW");
+      case AKAPEX_TAB_ATLAS:  return("Atlas");
+      case AKAPEX_TAB_EVENTS: return("Events");
+      case AKAPEX_TAB_SETTINGS: return("Settings");
+      default:              return("Overview");
      }
   }
 

@@ -7,7 +7,7 @@
 
 #include <AKapex/DesignSystem/Core/AKapex_Types.mqh>
 
-#define AKAPEX_CONTENT_ROWS 4
+#define AKAPEX_CONTENT_ROWS 10
 
 struct AKapexLayoutMetrics
   {
@@ -41,6 +41,7 @@ struct AKapexLayoutMetrics
    int    rowGap;
    int    contentHeight;
    int    contentRows;
+   bool   scrollable;
 
    int    footerHeight;
    int    footerTop;
@@ -66,6 +67,8 @@ void AKapexFillMetrics(const double scale,
                        const int dpi,
                        const int chartWidth,
                        const int chartHeight,
+                       const int desiredRows,
+                       const bool showFooter,
                        AKapexLayoutMetrics &m)
   {
    const double s=MathMax(0.45,scale);
@@ -89,14 +92,17 @@ void AKapexFillMetrics(const double scale,
                               (int)MathRound(24.0*s));
    m.tabsHeight     = MathMax(tabPixels+(int)MathRound(8.0*s),
                               (int)MathRound(26.0*s));
+   m.tabsHeight     = MathMax(m.tabsHeight,
+                              bodyPixels+smallPixels+(int)MathRound(8.0*s));
    m.tabGap         = AKapexClampInt((int)MathRound(4.0*s),3,8);
    m.rowHeight      = MathMax(bodyPixels+(int)MathRound(8.0*s),
                               (int)MathRound(22.0*s));
    m.rowGap         = AKapexClampInt((int)MathRound(3.0*s),2,6);
-   m.footerHeight   = m.buttonHeight+(int)MathRound(4.0*s);
+   m.footerHeight   = (showFooter ? m.buttonHeight+(int)MathRound(4.0*s) : 0);
    m.bulletSize     = AKapexClampInt((int)MathRound(5.0*s),4,8);
 
-   m.contentRows    = AKAPEX_CONTENT_ROWS;
+   m.contentRows    = AKapexClampInt(desiredRows,1,AKAPEX_CONTENT_ROWS);
+   m.scrollable     = false;
 
    //--- Width: compact panel; never take more than 32% of the chart.
    const int availableWidth=chartWidth-2*m.margin;
@@ -145,7 +151,8 @@ void AKapexFillMetrics(const double scale,
   }
 
 //+------------------------------------------------------------------+
-void AKapexComputeLayout(const long chartId,AKapexLayoutMetrics &m)
+void AKapexComputeLayout(const long chartId,const int desiredRows,
+                         const bool showFooter,AKapexLayoutMetrics &m)
   {
    int chartWidth=(int)ChartGetInteger(chartId,CHART_WIDTH_IN_PIXELS,0);
    int chartHeight=(int)ChartGetInteger(chartId,CHART_HEIGHT_IN_PIXELS,0);
@@ -157,18 +164,36 @@ void AKapexComputeLayout(const long chartId,AKapexLayoutMetrics &m)
       dpi=96;
    const double dpiScale=(double)dpi/96.0;
 
-   //--- Always compact.
+   //--- Always compact, but allow more visible rows on taller charts.
    double scale=dpiScale*0.86;
-   AKapexFillMetrics(scale,dpi,chartWidth,chartHeight,m);
+   int rows=AKapexClampInt(desiredRows,1,AKAPEX_CONTENT_ROWS);
+   const int maxHeight=MathMax(120,(int)MathRound((double)chartHeight*0.75));
 
-   //--- Reduce geometry on short charts so price action stays visible.
-   const int maxHeight=MathMax(140,(int)MathRound((double)chartHeight*0.70));
-   for(int attempt=0; attempt<10 && m.height>maxHeight; attempt++)
+   for(int attempt=0; attempt<14; attempt++)
      {
-      scale*=0.90;
-      if(scale<0.45)
+      AKapexFillMetrics(scale,dpi,chartWidth,chartHeight,rows,showFooter,m);
+      if(m.height<=maxHeight)
          break;
-      AKapexFillMetrics(scale,dpi,chartWidth,chartHeight,m);
+
+      //--- Prefer keeping text size and reducing visible rows first.
+      if(rows>2)
+         rows--;
+      else
+        {
+         scale*=0.90;
+         if(scale<0.45)
+            break;
+        }
+     }
+
+   m.scrollable=(desiredRows>rows);
+
+   //--- Hard safety: never exceed the chart height.
+   const int absoluteMax=MathMax(110,chartHeight-2*m.margin);
+   if(m.height>absoluteMax)
+     {
+      m.height=absoluteMax;
+      m.footerTop=m.y+m.height-m.footerHeight;
      }
 
    m.dpi=dpi;
