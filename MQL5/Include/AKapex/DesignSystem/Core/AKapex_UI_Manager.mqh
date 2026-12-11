@@ -985,7 +985,7 @@ string CAKapexUIManager::FitText(const string text,
    if(text=="")
       return("");
 
-   int maxChars=(int)MathFloor((double)pixelWidth/(MathMax(7,fontSize)*0.58));
+   int maxChars=(int)MathFloor((double)(pixelWidth-6)/(MathMax(7,fontSize)*1.08));
    if(maxChars>hardLimit)
       maxChars=hardLimit;
    if(maxChars<4)
