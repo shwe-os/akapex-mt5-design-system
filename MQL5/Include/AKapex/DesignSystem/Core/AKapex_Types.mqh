@@ -17,7 +17,9 @@ enum ENUM_AKAPEX_TAB
   {
    AKAPEX_TAB_OVERVIEW = 0,
    AKAPEX_TAB_ATLAS = 1,
-   AKAPEX_TAB_EVENTS = 2
+   AKAPEX_TAB_EVENTS = 2,
+   AKAPEX_TAB_STRATEGY = 3,
+   AKAPEX_TAB_RISK = 4
   };
 
 //+------------------------------------------------------------------+

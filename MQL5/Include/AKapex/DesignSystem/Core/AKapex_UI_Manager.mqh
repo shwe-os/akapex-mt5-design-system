@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
-//| AKapex_UI_Manager.mqh                                              |
-//| Native chart-object panel, interaction, and render orchestration. |
+//| AKapex_UI_Manager.mqh                                            |
+//| View layer: renders panel and POI overlays from app state/data.   |
 //+------------------------------------------------------------------+
 #ifndef AKAPEX_UI_MANAGER_MQH
 #define AKAPEX_UI_MANAGER_MQH
@@ -10,6 +10,9 @@
 #include <AKapex/DesignSystem/Theme/AKapex_Theme.mqh>
 #include <AKapex/DesignSystem/Layout/AKapex_Layout.mqh>
 #include <AKapex/DesignSystem/Chart/AKapex_ChartRenderer.mqh>
+#include <AKapex/App/AKapex_AppState.mqh>
+#include <AKapex/Data/AKapex_PoiRepository.mqh>
+#include <AKapex/Data/AKapex_EventRepository.mqh>
 
 class CAKapexUIManager
   {
@@ -19,19 +22,14 @@ private:
    bool                    m_initialized;
    bool                    m_showOverlays;
 
-   CAKapexObjectRegistry     m_registry;
-   CAKapexChartRenderer      m_chartRenderer;
+   CAKapexObjectRegistry   m_registry;
+   CAKapexChartRenderer    m_chartRenderer;
+   AKapexTheme             m_theme;
+   AKapexLayoutMetrics     m_layout;
 
-   AKapexTheme               m_theme;
-   ENUM_AKAPEX_THEME         m_themeMode;
-   ENUM_AKAPEX_TAB           m_tab;
-   AKapexLayoutMetrics       m_layout;
-
-   int                     m_lastWidth;
-   int                     m_lastHeight;
-   int                     m_lastDpi;
-   string                  m_lastSymbol;
-   ENUM_TIMEFRAMES         m_lastPeriod;
+   CAKapexAppState        *m_state;
+   CAKapexPoiRepository   *m_pois;
+   CAKapexEventRepository *m_events;
 
    string                  m_rowKey[AKAPEX_CONTENT_ROWS];
    string                  m_rowValue[AKAPEX_CONTENT_ROWS];
@@ -78,30 +76,26 @@ private:
                                   const color accent,
                                   const color valueColor);
    void                    UpdateTabData();
+   string                  SelectedPoiText(const AKapexPoi &pois[],const int count);
 
    string                  FitText(const string text,
                                    const int pixelWidth,
                                    const int fontSize,
                                    const int hardLimit);
    void                    RecomputeLayout();
-   void                    Redraw();
-
-   void                    SetTab(const ENUM_AKAPEX_TAB tab);
-   void                    ToggleTheme();
-   void                    HandleClick(const string objectName);
-   void                    HandleChartChange();
-   void                    RefreshContext();
+   bool                    RenderPois();
 
 public:
                            CAKapexUIManager();
    bool                    Init(const long chartId,
-                                const ENUM_AKAPEX_THEME initialTheme,
+                                CAKapexAppState &state,
+                                CAKapexPoiRepository &pois,
+                                CAKapexEventRepository &events,
                                 const bool showDemoOverlays);
    void                    Destroy();
-   void                    OnChartEvent(const int id,
-                                        const long &lparam,
-                                        const double &dparam,
-                                        const string &sparam);
+   void                    ApplyDirty();
+   void                    HandleClick(const string objectName);
+   void                    HandleKey(const long key);
    int                     OwnedObjectCount();
   };
 
@@ -112,22 +106,18 @@ CAKapexUIManager::CAKapexUIManager()
    m_prefix="";
    m_initialized=false;
    m_showOverlays=false;
-
-   m_themeMode=AKAPEX_THEME_DARK;
-   m_tab=AKAPEX_TAB_OVERVIEW;
+   m_state=NULL;
+   m_pois=NULL;
+   m_events=NULL;
    m_rowCount=0;
-
-   m_lastWidth=0;
-   m_lastHeight=0;
-   m_lastDpi=0;
-   m_lastSymbol="";
-   m_lastPeriod=PERIOD_CURRENT;
   }
 
 //+------------------------------------------------------------------+
 bool CAKapexUIManager::Init(const long chartId,
-                          const ENUM_AKAPEX_THEME initialTheme,
-                          const bool showDemoOverlays)
+                            CAKapexAppState &state,
+                            CAKapexPoiRepository &pois,
+                            CAKapexEventRepository &events,
+                            const bool showDemoOverlays)
   {
    if(m_initialized)
       Destroy();
@@ -136,23 +126,20 @@ bool CAKapexUIManager::Init(const long chartId,
    if(m_chartId==0)
       return(false);
 
-   m_themeMode=initialTheme;
-   m_tab=AKAPEX_TAB_OVERVIEW;
+   m_state=GetPointer(state);
+   m_pois=GetPointer(pois);
+   m_events=GetPointer(events);
    m_showOverlays=showDemoOverlays;
 
    m_prefix="AKAPEX_DS_"+IntegerToString(m_chartId)+"_";
    if(!m_registry.Init(m_chartId,m_prefix))
       return(false);
 
-   //--- Remove only leftovers carrying this chart's AKAPEX prefix.
    m_registry.PurgeOrphans();
-
-   AKapexBuildTheme(m_themeMode,m_theme);
-   RefreshContext();
+   AKapexBuildTheme(m_state.darkTheme ? AKAPEX_THEME_DARK : AKAPEX_THEME_LIGHT,m_theme);
    RecomputeLayout();
 
-   //--- Create chart POIs first; the panel is created afterwards so it
-   //--- stays above the POI layer (creation order + z-order).
+   //--- POIs first, panel afterwards: panel remains above the POI layer.
    if(m_showOverlays)
      {
       if(!m_chartRenderer.Init(m_chartId))
@@ -160,7 +147,7 @@ bool CAKapexUIManager::Init(const long chartId,
          Destroy();
          return(false);
         }
-      if(!m_chartRenderer.Refresh(m_registry,m_theme,m_layout.smallFont))
+      if(!RenderPois())
         {
          Destroy();
          return(false);
@@ -174,9 +161,9 @@ bool CAKapexUIManager::Init(const long chartId,
      }
 
    UpdateTabData();
-
-   //--- One visual update group, including the final object count.
    ApplyVisualState();
+   m_state.ClearAllDirty();
+   ChartRedraw(m_chartId);
 
    m_initialized=true;
    return(true);
@@ -201,6 +188,51 @@ void CAKapexUIManager::Destroy()
 int CAKapexUIManager::OwnedObjectCount()
   {
    return(m_registry.Count());
+  }
+
+//+------------------------------------------------------------------+
+//| Dirty-state update pass. One visual batch, one redraw.            |
+//+------------------------------------------------------------------+
+void CAKapexUIManager::ApplyDirty()
+  {
+   if(!m_initialized || m_state==NULL)
+      return;
+
+   const int dirty=m_state.DirtyFlags();
+   if(dirty==(int)AKAPEX_DIRTY_NONE)
+      return;
+
+   if((dirty&(int)AKAPEX_DIRTY_THEME)!=0)
+      AKapexBuildTheme(m_state.darkTheme ? AKAPEX_THEME_DARK : AKAPEX_THEME_LIGHT,m_theme);
+
+   if((dirty&(int)AKAPEX_DIRTY_LAYOUT)!=0)
+      RecomputeLayout();
+
+   if((dirty&((int)AKAPEX_DIRTY_TABLE|(int)AKAPEX_DIRTY_THEME|
+              (int)AKAPEX_DIRTY_LAYOUT))!=0)
+      UpdateTabData();
+
+   ApplyVisualState();
+
+   if(m_showOverlays &&
+      (dirty&((int)AKAPEX_DIRTY_POI_OVERLAY|(int)AKAPEX_DIRTY_THEME))!=0)
+      RenderPois();
+
+   m_state.ClearAllDirty();
+   ChartRedraw(m_chartId);
+  }
+
+//+------------------------------------------------------------------+
+bool CAKapexUIManager::RenderPois()
+  {
+   if(!m_showOverlays || m_pois==NULL || m_state==NULL)
+      return(true);
+
+   AKapexPoi all[];
+   const int count=m_pois.CopyFilteredPois(all,"",PERIOD_CURRENT,-1,-1);
+   return(m_chartRenderer.Render(m_registry,all,count,
+                                 m_state.selectedPoiId,m_theme,
+                                 m_layout.smallFont));
   }
 
 //+------------------------------------------------------------------+
@@ -294,11 +326,11 @@ bool CAKapexUIManager::EnsureUIObjects()
 
 //+------------------------------------------------------------------+
 void CAKapexUIManager::SetRect(const string suffix,
-                             const int x,const int y,
-                             const int width,const int height,
-                             const color background,
-                             const color borderColor,
-                             const bool back)
+                               const int x,const int y,
+                               const int width,const int height,
+                               const color background,
+                               const color borderColor,
+                               const bool back)
   {
    const string name=m_registry.MakeName(suffix);
    ObjectSetInteger(m_chartId,name,OBJPROP_XDISTANCE,x);
@@ -313,11 +345,11 @@ void CAKapexUIManager::SetRect(const string suffix,
 
 //+------------------------------------------------------------------+
 void CAKapexUIManager::SetLabel(const string suffix,
-                              const int x,const int y,
-                              const string text,
-                              const int fontSize,
-                              const color textColor,
-                              const ENUM_ANCHOR_POINT anchor)
+                                const int x,const int y,
+                                const string text,
+                                const int fontSize,
+                                const color textColor,
+                                const ENUM_ANCHOR_POINT anchor)
   {
    const string name=m_registry.MakeName(suffix);
    ObjectSetInteger(m_chartId,name,OBJPROP_XDISTANCE,x);
@@ -330,13 +362,13 @@ void CAKapexUIManager::SetLabel(const string suffix,
 
 //+------------------------------------------------------------------+
 void CAKapexUIManager::SetButton(const string suffix,
-                               const int x,const int y,
-                               const int width,const int height,
-                               const string text,
-                               const color background,
-                               const color textColor,
-                               const color borderColor,
-                               const int fontSize)
+                                 const int x,const int y,
+                                 const int width,const int height,
+                                 const string text,
+                                 const color background,
+                                 const color textColor,
+                                 const color borderColor,
+                                 const int fontSize)
   {
    const string name=m_registry.MakeName(suffix);
    ObjectSetInteger(m_chartId,name,OBJPROP_XDISTANCE,x);
@@ -358,18 +390,15 @@ void CAKapexUIManager::SetTooltip(const string suffix,const string text)
   }
 
 //+------------------------------------------------------------------+
-//| One visual update group, one redraw.                             |
-//+------------------------------------------------------------------+
 void CAKapexUIManager::ApplyVisualState()
   {
-   if(m_chartId==0)
+   if(m_chartId==0 || m_state==NULL)
       return;
 
    ApplyPanel();
    ApplyTabs();
    ApplyRows();
    ApplyFooter();
-   ChartRedraw(m_chartId);
   }
 
 //+------------------------------------------------------------------+
@@ -396,7 +425,7 @@ void CAKapexUIManager::ApplyTabs()
    for(int i=0; i<3; i++)
      {
       const int tabX=baseX+i*(m_layout.tabWidth+m_layout.tabGap);
-      const bool active=(tabs[i]==m_tab);
+      const bool active=(tabs[i]==m_state.activeTab);
       SetButton(suffixes[i],tabX,tabsY,m_layout.tabWidth,tabHeight,
                 labels[i],
                 active ? m_theme.tabActiveBg : m_theme.tabBg,
@@ -405,13 +434,18 @@ void CAKapexUIManager::ApplyTabs()
                 m_layout.tabFont);
      }
 
-   const int activeIndex=(int)m_tab;
-   const int indicatorX=baseX+activeIndex*(m_layout.tabWidth+m_layout.tabGap);
+   const int activeIndex=(int)m_state.activeTab;
    const int indicatorHeight=AKapexClampInt(m_layout.padding/8,2,3);
-   SetRect("tab_indicator",
-           indicatorX,tabsY+tabHeight-indicatorHeight,
-           m_layout.tabWidth,indicatorHeight,
-           m_theme.accent,m_theme.accent,false);
+   if(activeIndex>=0 && activeIndex<3)
+     {
+      const int indicatorX=baseX+activeIndex*(m_layout.tabWidth+m_layout.tabGap);
+      SetRect("tab_indicator",
+              indicatorX,tabsY+tabHeight-indicatorHeight,
+              m_layout.tabWidth,indicatorHeight,
+              m_theme.accent,m_theme.accent,false);
+     }
+   else
+      SetRect("tab_indicator",0,0,0,0,m_theme.panelBg,m_theme.panelBg,false);
   }
 
 //+------------------------------------------------------------------+
@@ -460,15 +494,13 @@ void CAKapexUIManager::ApplyFooter()
    SetButton("btn_theme",
              buttonX,buttonY,
              m_layout.themeButtonWidth,m_layout.buttonHeight,
-             AKapexThemeName(m_themeMode),
+             (m_state.darkTheme ? "DARK" : "LIGHT"),
              m_theme.buttonBg,m_theme.buttonText,m_theme.border,
              m_layout.buttonFont);
    SetTooltip("btn_theme",
-              m_themeMode==AKAPEX_THEME_DARK ? "Switch to light theme" : "Switch to dark theme");
+              m_state.darkTheme ? "Switch to light theme" : "Switch to dark theme");
   }
 
-//+------------------------------------------------------------------+
-//| Content model. All values are explicitly sample data.            |
 //+------------------------------------------------------------------+
 void CAKapexUIManager::ClearRows()
   {
@@ -484,9 +516,9 @@ void CAKapexUIManager::ClearRows()
 
 //+------------------------------------------------------------------+
 void CAKapexUIManager::AddRow(const string key,
-                            const string value,
-                            const color accent,
-                            const color valueColor)
+                              const string value,
+                              const color accent,
+                              const color valueColor)
   {
    if(m_rowCount>=AKAPEX_CONTENT_ROWS)
       return;
@@ -499,38 +531,96 @@ void CAKapexUIManager::AddRow(const string key,
   }
 
 //+------------------------------------------------------------------+
+string CAKapexUIManager::SelectedPoiText(const AKapexPoi &pois[],const int count)
+  {
+   if(m_state==NULL || m_state.selectedPoiId<=0)
+      return("None");
+
+   for(int i=0; i<count; i++)
+     {
+      if(pois[i].id==m_state.selectedPoiId)
+         return(AKapexPoiTimeframeText(pois[i].timeframe)+" "+
+                AKapexPoiTypeText(pois[i].type));
+     }
+   return("None");
+  }
+
+//+------------------------------------------------------------------+
 void CAKapexUIManager::UpdateTabData()
   {
    ClearRows();
+   if(m_state==NULL || m_pois==NULL)
+      return;
 
-   if(m_tab==AKAPEX_TAB_OVERVIEW)
+   AKapexPoi pois[];
+   const int count=m_pois.CopyFilteredPois(pois,
+                                           m_state.filterSymbol,
+                                           m_state.filterTimeframe,
+                                           m_state.filterDirection,
+                                           m_state.filterStatus);
+
+   if(m_state.activeTab==AKAPEX_TAB_OVERVIEW)
      {
       AddRow("POI map","M1 - MN1",m_theme.accent,m_theme.textPrimary);
-      AddRow("Bands","9",m_theme.info,m_theme.textPrimary);
-      AddRow("Anchor","Time / price",m_theme.info,m_theme.textPrimary);
-      AddRow("Style","Solid outline",m_theme.info,m_theme.textPrimary);
+      AddRow("Bands",IntegerToString(count),m_theme.info,m_theme.textPrimary);
+      AddRow("Selected",SelectedPoiText(pois,count),m_theme.info,m_theme.textPrimary);
+      AddRow("Source","Demo repository",m_theme.info,m_theme.textPrimary);
       return;
      }
 
-   if(m_tab==AKAPEX_TAB_ATLAS)
+   if(m_state.activeTab==AKAPEX_TAB_ATLAS)
      {
-      AddRow("Short","M1 / M5 / M15",m_theme.info,m_theme.textPrimary);
-      AddRow("Intraday","M30 / H1 / H4",m_theme.info,m_theme.textPrimary);
-      AddRow("Higher","D1 / W1 / MN1",m_theme.info,m_theme.textPrimary);
-      AddRow("Anchor","Time / price",m_theme.info,m_theme.textPrimary);
+      int shortCount=0;
+      int intradayCount=0;
+      int higherCount=0;
+      for(int i=0; i<count; i++)
+        {
+         const ENUM_TIMEFRAMES tf=pois[i].timeframe;
+         if(tf==PERIOD_M1 || tf==PERIOD_M5 || tf==PERIOD_M15)
+            shortCount++;
+         else if(tf==PERIOD_M30 || tf==PERIOD_H1 || tf==PERIOD_H4)
+            intradayCount++;
+         else
+            higherCount++;
+        }
+
+      AddRow("Short",IntegerToString(shortCount)+" demo",m_theme.info,m_theme.textPrimary);
+      AddRow("Intraday",IntegerToString(intradayCount)+" demo",m_theme.info,m_theme.textPrimary);
+      AddRow("Higher",IntegerToString(higherCount)+" demo",m_theme.info,m_theme.textPrimary);
+      AddRow("Selected",SelectedPoiText(pois,count),m_theme.accent,m_theme.textPrimary);
       return;
      }
 
-   AddRow("09:30","London open - sample",m_theme.info,m_theme.textPrimary);
-   AddRow("10:15","Liquidity sweep - sample",m_theme.warning,m_theme.textPrimary);
-   AddRow("11:00","Structure shift - sample",m_theme.accent,m_theme.textPrimary);
+   AKapexEvent events[];
+   int eventCount=0;
+   if(m_events!=NULL)
+      eventCount=m_events.CopyAll(events);
+
+   if(eventCount<=0)
+     {
+      AddRow("Events","None",m_theme.textMuted,m_theme.textMuted);
+      return;
+     }
+
+   const int rows=(eventCount<AKAPEX_CONTENT_ROWS ? eventCount : AKAPEX_CONTENT_ROWS);
+   for(int i=0; i<rows; i++)
+     {
+      const string timeText=TimeToString(events[i].timestamp,TIME_MINUTES);
+      const string title=events[i].title+" - sample";
+      color accent=m_theme.info;
+      if(events[i].category=="liquidity")
+         accent=m_theme.warning;
+      else if(events[i].category=="structure")
+         accent=m_theme.accent;
+      AddRow(timeText,title,accent,m_theme.textPrimary);
+     }
   }
 
 //+------------------------------------------------------------------+
 string CAKapexUIManager::FitText(const string text,
-                               const int pixelWidth,
-                               const int fontSize,
-                               const int hardLimit)
+                                 const int pixelWidth,
+                                 const int fontSize,
+                                 const int hardLimit)
   {
    if(text=="")
       return("");
@@ -554,157 +644,52 @@ void CAKapexUIManager::RecomputeLayout()
   }
 
 //+------------------------------------------------------------------+
-void CAKapexUIManager::Redraw()
-  {
-   if(m_chartId!=0)
-      ChartRedraw(m_chartId);
-  }
-
-//+------------------------------------------------------------------+
-void CAKapexUIManager::SetTab(const ENUM_AKAPEX_TAB tab)
-  {
-   if(m_tab!=tab)
-     {
-      m_tab=tab;
-      UpdateTabData();
-     }
-   ApplyVisualState();
-  }
-
-//+------------------------------------------------------------------+
-void CAKapexUIManager::ToggleTheme()
-  {
-   m_themeMode=(m_themeMode==AKAPEX_THEME_DARK ? AKAPEX_THEME_LIGHT : AKAPEX_THEME_DARK);
-   AKapexBuildTheme(m_themeMode,m_theme);
-
-   if(m_showOverlays && m_chartRenderer.Created())
-      m_chartRenderer.ApplyTheme(m_registry,m_theme);
-
-   UpdateTabData();
-   ApplyVisualState();
-  }
-
-//+------------------------------------------------------------------+
 void CAKapexUIManager::HandleClick(const string objectName)
   {
+   if(m_state==NULL)
+      return;
+
    bool handled=false;
 
    if(objectName==m_registry.MakeName("btn_theme"))
      {
-      ToggleTheme();
+      m_state.ToggleTheme();
       handled=true;
      }
    else if(objectName==m_registry.MakeName("tab_overview"))
      {
-      SetTab(AKAPEX_TAB_OVERVIEW);
+      m_state.SetActiveTab(AKAPEX_TAB_OVERVIEW);
       handled=true;
      }
    else if(objectName==m_registry.MakeName("tab_atlas"))
      {
-      SetTab(AKAPEX_TAB_ATLAS);
+      m_state.SetActiveTab(AKAPEX_TAB_ATLAS);
       handled=true;
      }
    else if(objectName==m_registry.MakeName("tab_events"))
      {
-      SetTab(AKAPEX_TAB_EVENTS);
+      m_state.SetActiveTab(AKAPEX_TAB_EVENTS);
       handled=true;
      }
 
    if(handled)
-     {
       ObjectSetInteger(m_chartId,objectName,OBJPROP_STATE,false);
-      Redraw();
-     }
   }
 
 //+------------------------------------------------------------------+
-void CAKapexUIManager::RefreshContext()
+void CAKapexUIManager::HandleKey(const long key)
   {
-   m_lastWidth=(int)ChartGetInteger(m_chartId,CHART_WIDTH_IN_PIXELS,0);
-   m_lastHeight=(int)ChartGetInteger(m_chartId,CHART_HEIGHT_IN_PIXELS,0);
-   m_lastDpi=(int)TerminalInfoInteger(TERMINAL_SCREEN_DPI);
-   m_lastSymbol=ChartSymbol(m_chartId);
-   m_lastPeriod=ChartPeriod(m_chartId);
-  }
-
-//+------------------------------------------------------------------+
-void CAKapexUIManager::HandleChartChange()
-  {
-   const int width=(int)ChartGetInteger(m_chartId,CHART_WIDTH_IN_PIXELS,0);
-   const int height=(int)ChartGetInteger(m_chartId,CHART_HEIGHT_IN_PIXELS,0);
-   const int dpi=(int)TerminalInfoInteger(TERMINAL_SCREEN_DPI);
-   const string symbol=ChartSymbol(m_chartId);
-   const ENUM_TIMEFRAMES period=ChartPeriod(m_chartId);
-
-   const bool layoutChanged=(width!=m_lastWidth ||
-                             height!=m_lastHeight ||
-                             dpi!=m_lastDpi);
-   const bool contextChanged=(symbol!=m_lastSymbol ||
-                              period!=m_lastPeriod);
-
-   if(!layoutChanged && !contextChanged)
+   if(m_state==NULL)
       return;
 
-   m_lastWidth=width;
-   m_lastHeight=height;
-   m_lastDpi=dpi;
-
-   if(contextChanged)
-     {
-      m_lastSymbol=symbol;
-      m_lastPeriod=period;
-      UpdateTabData();
-     }
-
-   if(layoutChanged)
-      RecomputeLayout();
-
-   //--- Refresh time/price overlays once, with the final font metrics.
-   if((contextChanged || layoutChanged) && m_showOverlays)
-      m_chartRenderer.Refresh(m_registry,m_theme,m_layout.smallFont);
-
-   ApplyVisualState();
-  }
-
-//+------------------------------------------------------------------+
-void CAKapexUIManager::OnChartEvent(const int id,
-                                  const long &lparam,
-                                  const double &dparam,
-                                  const string &sparam)
-  {
-   if(id==CHARTEVENT_KEYDOWN)
-     {
-      //--- Keyboard shortcuts: T = theme, 1/2/3 = tabs.
-      if(lparam==84)
-        {
-         ToggleTheme();
-         return;
-        }
-      if(lparam==49)
-        {
-         SetTab(AKAPEX_TAB_OVERVIEW);
-         return;
-        }
-      if(lparam==50)
-        {
-         SetTab(AKAPEX_TAB_ATLAS);
-         return;
-        }
-      if(lparam==51)
-        {
-         SetTab(AKAPEX_TAB_EVENTS);
-         return;
-        }
-     }
-
-   if(id==CHARTEVENT_OBJECT_CLICK)
-     {
-      HandleClick(sparam);
-      return;
-     }
-
-   if(id==CHARTEVENT_CHART_CHANGE)
-      HandleChartChange();
+   if(key==84)          // T
+      m_state.ToggleTheme();
+   else if(key==49)     // 1
+      m_state.SetActiveTab(AKAPEX_TAB_OVERVIEW);
+   else if(key==50)     // 2
+      m_state.SetActiveTab(AKAPEX_TAB_ATLAS);
+   else if(key==51)     // 3
+      m_state.SetActiveTab(AKAPEX_TAB_EVENTS);
   }
 
 #endif // AKAPEX_UI_MANAGER_MQH

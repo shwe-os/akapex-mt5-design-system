@@ -1,44 +1,47 @@
 //+------------------------------------------------------------------+
 //| AKapex.mq5                                                       |
-//| Native MT5 design-system demonstration.                          |
-//| IMPORTANT: This EA does not trade and does not submit orders.     |
+//| Native MT5 interface demo. No trading operations.                |
 //+------------------------------------------------------------------+
 #property copyright "AKAPEX"
-#property version   "1.00"
+#property version   "1.10"
 #property strict
 #property description "AKapex native MT5 interface - no trading"
 
 #include <AKapex/DesignSystem/AKapex_DesignSystem.mqh>
 
-input ENUM_AKAPEX_THEME   InpInitialTheme = AKAPEX_THEME_DARK;
-input bool              InpShowDemoPOIOverlays = true;
+input ENUM_AKAPEX_THEME InpInitialTheme = AKAPEX_THEME_DARK;
+input bool             InpShowDemoPOIOverlays = true;
 
-CAKapexUIManager g_akapex_ui;
+CAKapexController g_akapex;
 
 int OnInit()
   {
-   if(!g_akapex_ui.Init(ChartID(),InpInitialTheme,InpShowDemoPOIOverlays))
+   if(!g_akapex.Initialize(ChartID(),InpInitialTheme,InpShowDemoPOIOverlays))
      {
-      Print("AKapex UI initialization failed. Error=",GetLastError());
+      Print("AKapex initialization failed. Error=",GetLastError());
       return INIT_FAILED;
      }
 
-   Print("AKapex initialized. UI objects: ",g_akapex_ui.OwnedObjectCount());
+   Print("AKapex initialized. UI objects: ",g_akapex.OwnedObjectCount());
    Print("DEMO ONLY: no trading operations are implemented in this EA.");
    return INIT_SUCCEEDED;
   }
 
 void OnDeinit(const int reason)
   {
-   g_akapex_ui.Destroy();
+   g_akapex.Deinitialize();
    Print("AKapex removed. Reason=",reason);
   }
 
 void OnTick()
   {
-   // Intentionally empty.
-   // The UI does not run heavy work or redraw on every market tick.
-   // Future AKAPEX market/strategy engines must remain separate from rendering.
+   //--- UI work is dirty-driven; no panel rebuild on ticks.
+   g_akapex.OnTick();
+  }
+
+void OnTimer()
+  {
+   g_akapex.OnTimer();
   }
 
 void OnChartEvent(const int id,
@@ -46,5 +49,5 @@ void OnChartEvent(const int id,
                   const double &dparam,
                   const string &sparam)
   {
-   g_akapex_ui.OnChartEvent(id,lparam,dparam,sparam);
+   g_akapex.OnChartEvent(id,lparam,dparam,sparam);
   }
