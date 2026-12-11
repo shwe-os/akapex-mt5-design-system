@@ -59,6 +59,7 @@ public:
    void                 SetFilterTimeframe(const ENUM_TIMEFRAMES tf);
    void                 SetFilterDirection(const int direction);
    void                 SetFilterStatus(const int status);
+   void                 ResetFilters();
    void                 SetTheme(const bool dark);
    void                 ToggleTheme();
    void                 SetDensity(const int density);
@@ -167,7 +168,8 @@ void CAKapexAppState::SetFilterSymbol(const string sym)
    if(filterSymbol==sym)
       return;
    filterSymbol=sym;
-   MarkDirty((int)AKAPEX_DIRTY_TABLE|(int)AKAPEX_DIRTY_POI_OVERLAY);
+   MarkDirty((int)AKAPEX_DIRTY_TABLE|(int)AKAPEX_DIRTY_POI_OVERLAY|
+             (int)AKAPEX_DIRTY_INSPECTOR);
   }
 
 //+------------------------------------------------------------------+
@@ -176,7 +178,8 @@ void CAKapexAppState::SetFilterTimeframe(const ENUM_TIMEFRAMES tf)
    if(filterTimeframe==tf)
       return;
    filterTimeframe=tf;
-   MarkDirty((int)AKAPEX_DIRTY_TABLE|(int)AKAPEX_DIRTY_POI_OVERLAY);
+   MarkDirty((int)AKAPEX_DIRTY_TABLE|(int)AKAPEX_DIRTY_POI_OVERLAY|
+             (int)AKAPEX_DIRTY_INSPECTOR);
   }
 
 //+------------------------------------------------------------------+
@@ -185,7 +188,8 @@ void CAKapexAppState::SetFilterDirection(const int direction)
    if(filterDirection==direction)
       return;
    filterDirection=direction;
-   MarkDirty((int)AKAPEX_DIRTY_TABLE|(int)AKAPEX_DIRTY_POI_OVERLAY);
+   MarkDirty((int)AKAPEX_DIRTY_TABLE|(int)AKAPEX_DIRTY_POI_OVERLAY|
+             (int)AKAPEX_DIRTY_INSPECTOR);
   }
 
 //+------------------------------------------------------------------+
@@ -194,7 +198,19 @@ void CAKapexAppState::SetFilterStatus(const int status)
    if(filterStatus==status)
       return;
    filterStatus=status;
-   MarkDirty((int)AKAPEX_DIRTY_TABLE|(int)AKAPEX_DIRTY_POI_OVERLAY);
+   MarkDirty((int)AKAPEX_DIRTY_TABLE|(int)AKAPEX_DIRTY_POI_OVERLAY|
+             (int)AKAPEX_DIRTY_INSPECTOR);
+  }
+
+//+------------------------------------------------------------------+
+void CAKapexAppState::ResetFilters()
+  {
+   filterSymbol=symbol;
+   filterTimeframe=PERIOD_CURRENT;
+   filterDirection=-1;
+   filterStatus=-1;
+   MarkDirty((int)AKAPEX_DIRTY_TABLE|(int)AKAPEX_DIRTY_POI_OVERLAY|
+             (int)AKAPEX_DIRTY_INSPECTOR);
   }
 
 //+------------------------------------------------------------------+
@@ -204,7 +220,7 @@ void CAKapexAppState::SetTheme(const bool dark)
       return;
    darkTheme=dark;
    MarkDirty((int)AKAPEX_DIRTY_THEME|(int)AKAPEX_DIRTY_TABLE|
-             (int)AKAPEX_DIRTY_POI_OVERLAY);
+             (int)AKAPEX_DIRTY_POI_OVERLAY|(int)AKAPEX_DIRTY_INSPECTOR);
   }
 
 //+------------------------------------------------------------------+

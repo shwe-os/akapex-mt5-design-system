@@ -15,6 +15,7 @@ A self-contained, native MQL5 design-system starter for MetaTrader 5.
 - Demonstration time/price overlays for all nine standard timeframes (M1, M5, M15, M30, H1, H4, D1, W1, MN1).
 - Phase 1 architecture: domain models, in-memory repositories, app state with dirty flags, and a controller.
 - Phase 2 engine: bounded bar-driven POI detection, H4 → H1 → M15 hierarchy, lifecycle status evaluation, and label lane allocation.
+- Phase 3 Atlas browser: timeframe/direction/status filters, row selection, chart focus, and a detail/lineage inspector.
 - Model-driven panel rows and chart overlays; live detection is used when market bars are available, with an explicit demo fallback.
 - Chart-resize handling through `CHARTEVENT_CHART_CHANGE`.
 - Dirty-driven updates; `OnTick()` does not rebuild the UI.
@@ -45,10 +46,11 @@ The include tree must end up like this:
 ## Use
 
 - **OVERVIEW**: model-driven POI map summary; Source reports `Live detector`, `Demo repository`, `Mixed data`, or `No POIs`.
-- **ATLAS**: timeframe-group counts marked `live` or `demo`, plus the selected POI.
+- **ATLAS**: interactive POI browser with timeframe/direction/status filters, bounded rows, selected-row emphasis, chart focus, and a detail/lineage inspector.
 - **EVENTS**: demo events linked to sample POI IDs.
 - **DARK/LIGHT**: compact footer button that switches the UI theme.
 - **InpEnableRealDetection**: `true` runs the real detector; `false` forces demo data.
+- Atlas filters: `TF`, `DIR`, and `STAT` footer buttons; hotkeys `F` / `G` / `H`, reset with `R`.
 - The panel is always compact; there is no density control or duplicate platform information.
 
 The chart overlays are detected POI zones when market bars are available, with demo POI zones as an explicit fallback. They are analysis examples and not trading recommendations.
@@ -96,6 +98,7 @@ market bars -> CAKapexPoiDetector -> CAKapexPoiRepository
 
 - Compiled in MetaEditor 5.0.0.6380 (build 6380): **0 errors, 0 warnings**.
 - Phase 2 runtime checked on a live demo chart: real detection reported 20 POIs, Source showed `Live detector`, the selected M1 order block was highlighted, and the chart rendered model-driven zones.
+- Phase 3 runtime checked: `ATLAS 20`, bounded browser rows with `LIVE` tags, footer filters, selected-row marker, and the detail/lineage inspector.
 - Demo fallback remains available through `InpEnableRealDetection = false` or when required bars are missing.
 - Remaining manual checks: click interaction, object cleanup after removal, label-lane readability under heavy overlap, and the other DPI/resolution combinations in `docs/design-system/MT5_MANUAL_TESTS.md`.
 

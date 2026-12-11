@@ -35,7 +35,9 @@ private:
    string                  m_rowValue[AKAPEX_CONTENT_ROWS];
    color                   m_rowAccent[AKAPEX_CONTENT_ROWS];
    color                   m_rowValueColor[AKAPEX_CONTENT_ROWS];
+   long                    m_rowPoiId[AKAPEX_CONTENT_ROWS];
    int                     m_rowCount;
+   int                     m_visiblePoiCount;
 
    bool                    EnsureRectLabel(const string suffix,const int zorder);
    bool                    EnsureLabel(const string suffix,const int zorder);
@@ -69,6 +71,7 @@ private:
    void                    ApplyTabs();
    void                    ApplyRows();
    void                    ApplyFooter();
+   void                    ApplyInspector();
 
    void                    ClearRows();
    void                    AddRow(const string key,
@@ -78,6 +81,15 @@ private:
    void                    UpdateTabData();
    string                  SelectedPoiText(const AKapexPoi &pois[],const int count);
    string                  SourceSuffix(const int count,const int demoCount);
+   string                  LineageText(const AKapexPoi &poi);
+
+   string                  FilterTimeframeText();
+   string                  FilterDirectionText();
+   string                  FilterStatusText();
+   void                    CycleTimeframeFilter();
+   void                    CycleDirectionFilter();
+   void                    CycleStatusFilter();
+   void                    FocusPoi(const long poiId);
 
    string                  FitText(const string text,
                                    const int pixelWidth,
@@ -111,6 +123,9 @@ CAKapexUIManager::CAKapexUIManager()
    m_pois=NULL;
    m_events=NULL;
    m_rowCount=0;
+   m_visiblePoiCount=0;
+   for(int i=0; i<AKAPEX_CONTENT_ROWS; i++)
+      m_rowPoiId[i]=0;
   }
 
 //+------------------------------------------------------------------+
@@ -230,7 +245,11 @@ bool CAKapexUIManager::RenderPois()
       return(true);
 
    AKapexPoi all[];
-   const int count=m_pois.CopyFilteredPois(all,"",PERIOD_CURRENT,-1,-1);
+   const int count=m_pois.CopyFilteredPois(all,
+                                           m_state.filterSymbol,
+                                           m_state.filterTimeframe,
+                                           m_state.filterDirection,
+                                           m_state.filterStatus);
    return(m_chartRenderer.Render(m_registry,all,count,
                                  m_state.selectedPoiId,m_theme,
                                  m_layout.smallFont));
@@ -308,6 +327,9 @@ bool CAKapexUIManager::EnsureUIObjects()
    if(!EnsureRectLabel("accent",1))            return(false);
    if(!EnsureRectLabel("footer_line",1))       return(false);
    if(!EnsureButton("btn_theme",3))            return(false);
+   if(!EnsureButton("btn_filter_tf",3))        return(false);
+   if(!EnsureButton("btn_filter_dir",3))       return(false);
+   if(!EnsureButton("btn_filter_status",3))    return(false);
 
    if(!EnsureButton("tab_overview",3))         return(false);
    if(!EnsureButton("tab_atlas",3))            return(false);
@@ -320,6 +342,15 @@ bool CAKapexUIManager::EnsureUIObjects()
       if(!EnsureRectLabel("row_bullet_"+index,2)) return(false);
       if(!EnsureLabel("row_key_"+index,2))        return(false);
       if(!EnsureLabel("row_value_"+index,2))      return(false);
+     }
+
+   if(!EnsureRectLabel("insp_bg",1))           return(false);
+   if(!EnsureLabel("insp_title",2))            return(false);
+   for(int i=0; i<6; i++)
+     {
+      const string index=IntegerToString(i);
+      if(!EnsureLabel("insp_key_"+index,2))     return(false);
+      if(!EnsureLabel("insp_val_"+index,2))     return(false);
      }
 
    return(true);
@@ -400,6 +431,7 @@ void CAKapexUIManager::ApplyVisualState()
    ApplyTabs();
    ApplyRows();
    ApplyFooter();
+   ApplyInspector();
   }
 
 //+------------------------------------------------------------------+
@@ -419,7 +451,7 @@ void CAKapexUIManager::ApplyTabs()
    const int tabsY=m_layout.tabsTop;
    const int tabHeight=MathMax(20,m_layout.tabsHeight-2);
    const int baseX=m_layout.x+m_layout.padding;
-   const string labels[3]={"OVERVIEW","ATLAS","EVENTS"};
+   const string labels[3]={"OVERVIEW","ATLAS "+IntegerToString(m_visiblePoiCount),"EVENTS"};
    const ENUM_AKAPEX_TAB tabs[3]={AKAPEX_TAB_OVERVIEW,AKAPEX_TAB_ATLAS,AKAPEX_TAB_EVENTS};
    const string suffixes[3]={"tab_overview","tab_atlas","tab_events"};
 
@@ -477,6 +509,13 @@ void CAKapexUIManager::ApplyRows()
       SetLabel("row_value_"+index,m_layout.valueX,textY,valueText,
                m_layout.bodyFont,(hasRow ? m_rowValueColor[i] : m_theme.textPrimary),ANCHOR_LEFT);
 
+      const bool clickable=(m_state.activeTab==AKAPEX_TAB_ATLAS &&
+                            hasRow && m_rowPoiId[i]>0);
+      ObjectSetInteger(m_chartId,m_registry.MakeName("row_key_"+index),
+                       OBJPROP_SELECTABLE,clickable);
+      ObjectSetInteger(m_chartId,m_registry.MakeName("row_value_"+index),
+                       OBJPROP_SELECTABLE,clickable);
+
       rowY+=m_layout.rowHeight+m_layout.rowGap;
      }
   }
@@ -492,6 +531,42 @@ void CAKapexUIManager::ApplyFooter()
    SetRect("footer_line",contentX,m_layout.footerTop,contentWidth,1,
            m_theme.border,m_theme.border,false);
 
+   if(m_state.activeTab==AKAPEX_TAB_ATLAS)
+     {
+      const int filterRight=buttonX-m_layout.gap;
+      const int filterGap=m_layout.gap;
+      int filterWidth=(filterRight-contentX-2*filterGap)/3;
+      if(filterWidth<36)
+         filterWidth=36;
+
+      SetButton("btn_filter_tf",contentX,buttonY,filterWidth,m_layout.buttonHeight,
+                "TF:"+FilterTimeframeText(),
+                m_theme.buttonBg,m_theme.buttonText,m_theme.border,
+                m_layout.buttonFont);
+      SetTooltip("btn_filter_tf","Cycle timeframe filter");
+      SetButton("btn_filter_dir",contentX+filterWidth+filterGap,buttonY,
+                filterWidth,m_layout.buttonHeight,
+                "DIR:"+FilterDirectionText(),
+                m_theme.buttonBg,m_theme.buttonText,m_theme.border,
+                m_layout.buttonFont);
+      SetTooltip("btn_filter_dir","Cycle direction filter");
+      SetButton("btn_filter_status",contentX+2*(filterWidth+filterGap),buttonY,
+                filterWidth,m_layout.buttonHeight,
+                "STAT:"+FilterStatusText(),
+                m_theme.buttonBg,m_theme.buttonText,m_theme.border,
+                m_layout.buttonFont);
+      SetTooltip("btn_filter_status","Cycle status filter");
+     }
+   else
+     {
+      SetButton("btn_filter_tf",0,0,0,0,"",m_theme.panelBg,m_theme.panelBg,
+                m_theme.panelBg,m_layout.buttonFont);
+      SetButton("btn_filter_dir",0,0,0,0,"",m_theme.panelBg,m_theme.panelBg,
+                m_theme.panelBg,m_layout.buttonFont);
+      SetButton("btn_filter_status",0,0,0,0,"",m_theme.panelBg,m_theme.panelBg,
+                m_theme.panelBg,m_layout.buttonFont);
+     }
+
    SetButton("btn_theme",
              buttonX,buttonY,
              m_layout.themeButtonWidth,m_layout.buttonHeight,
@@ -500,6 +575,87 @@ void CAKapexUIManager::ApplyFooter()
              m_layout.buttonFont);
    SetTooltip("btn_theme",
               m_state.darkTheme ? "Switch to light theme" : "Switch to dark theme");
+  }
+
+//+------------------------------------------------------------------+
+void CAKapexUIManager::ApplyInspector()
+  {
+   if(m_state==NULL || m_pois==NULL ||
+      m_state.activeTab!=AKAPEX_TAB_ATLAS || m_state.selectedPoiId<=0)
+     {
+      SetRect("insp_bg",0,0,0,0,m_theme.panelBg,m_theme.panelBg,false);
+      SetLabel("insp_title",0,0,"",m_layout.bodyFont,m_theme.textPrimary,ANCHOR_LEFT_UPPER);
+      for(int i=0; i<6; i++)
+        {
+         const string index=IntegerToString(i);
+         SetLabel("insp_key_"+index,0,0,"",m_layout.bodyFont,m_theme.textSecondary,ANCHOR_LEFT);
+         SetLabel("insp_val_"+index,0,0,"",m_layout.bodyFont,m_theme.textPrimary,ANCHOR_LEFT);
+        }
+      return;
+     }
+
+   AKapexPoi poi;
+   if(!m_pois.GetPoiById(m_state.selectedPoiId,poi))
+      return;
+
+   const int padding=m_layout.padding;
+   const int rowHeight=m_layout.rowHeight;
+   const int rowGap=m_layout.rowGap;
+   const int titleHeight=m_layout.bodyFont;
+   int inspectorHeight=padding*2+titleHeight+m_layout.gap+
+                       (6*rowHeight)+(5*rowGap);
+
+   int inspectorX=m_layout.x;
+   int inspectorY=m_layout.y+m_layout.height+m_layout.gap;
+   const int chartHeight=(int)ChartGetInteger(m_chartId,CHART_HEIGHT_IN_PIXELS,0);
+   if(chartHeight>0 && inspectorY+inspectorHeight>chartHeight-m_layout.margin)
+     {
+      const int fallbackY=chartHeight-m_layout.margin-inspectorHeight;
+      if(fallbackY>=m_layout.margin)
+         inspectorY=fallbackY;
+     }
+
+   const int width=m_layout.width;
+   SetRect("insp_bg",inspectorX,inspectorY,width,inspectorHeight,
+           m_theme.panelBgAlt,m_theme.border,false);
+
+   SetLabel("insp_title",inspectorX+padding,inspectorY+padding,
+            "POI #"+IntegerToString(poi.id),
+            m_layout.bodyFont,m_theme.textPrimary,ANCHOR_LEFT_UPPER);
+
+   int digits=(int)SymbolInfoInteger(poi.symbol,SYMBOL_DIGITS);
+   if(digits<=0)
+      digits=5;
+
+   const string keys[6]={"Symbol","Type","Direction","Status","Price","Lineage"};
+   const string values[6]=
+     {
+      poi.symbol+" · "+AKapexPoiTimeframeText(poi.timeframe),
+      AKapexPoiTypeText(poi.type),
+      AKapexDirectionText(poi.direction),
+      AKapexPoiStatusText(poi.status)+(poi.isDemoData ? " · DEMO" : " · LIVE"),
+      DoubleToString(poi.priceHigh,digits)+" / "+DoubleToString(poi.priceLow,digits)+
+      " · mid "+DoubleToString(poi.Midpoint(),digits),
+      LineageText(poi)
+     };
+
+   const int keyWidth=AKapexClampInt((m_layout.keyWidth*2)/3,60,110);
+   const int valueX=inspectorX+padding+keyWidth;
+   const int valueWidth=width-(padding*2)-keyWidth;
+   int rowY=inspectorY+padding+titleHeight+m_layout.gap;
+
+   for(int i=0; i<6; i++)
+     {
+      const string index=IntegerToString(i);
+      const int textY=rowY+(rowHeight/2);
+      SetLabel("insp_key_"+index,inspectorX+padding,textY,
+               FitText(keys[i],keyWidth,m_layout.bodyFont,16),
+               m_layout.bodyFont,m_theme.textSecondary,ANCHOR_LEFT);
+      SetLabel("insp_val_"+index,valueX,textY,
+               FitText(values[i],valueWidth,m_layout.bodyFont,48),
+               m_layout.bodyFont,m_theme.textPrimary,ANCHOR_LEFT);
+      rowY+=rowHeight+rowGap;
+     }
   }
 
 //+------------------------------------------------------------------+
@@ -512,6 +668,7 @@ void CAKapexUIManager::ClearRows()
       m_rowValue[i]="";
       m_rowAccent[i]=m_theme.textMuted;
       m_rowValueColor[i]=m_theme.textPrimary;
+      m_rowPoiId[i]=0;
      }
   }
 
@@ -559,6 +716,153 @@ string CAKapexUIManager::SourceSuffix(const int count,const int demoCount)
   }
 
 //+------------------------------------------------------------------+
+string CAKapexUIManager::FilterTimeframeText()
+  {
+   if(m_state==NULL || m_state.filterTimeframe==PERIOD_CURRENT)
+      return("ALL");
+   return(AKapexPoiTimeframeText(m_state.filterTimeframe));
+  }
+
+//+------------------------------------------------------------------+
+string CAKapexUIManager::FilterDirectionText()
+  {
+   if(m_state==NULL || m_state.filterDirection<0)
+      return("ALL");
+   switch((ENUM_AKAPEX_DIRECTION)m_state.filterDirection)
+     {
+      case AKAPEX_DIRECTION_BULLISH: return("BULL");
+      case AKAPEX_DIRECTION_BEARISH: return("BEAR");
+      case AKAPEX_DIRECTION_MIXED:   return("MIX");
+      default:                       return("NEUT");
+     }
+  }
+
+//+------------------------------------------------------------------+
+string CAKapexUIManager::FilterStatusText()
+  {
+   if(m_state==NULL || m_state.filterStatus<0)
+      return("ALL");
+   switch((ENUM_AKAPEX_POI_STATUS)m_state.filterStatus)
+     {
+      case AKAPEX_POI_STATUS_ACTIVE:      return("ACT");
+      case AKAPEX_POI_STATUS_TOUCHED:     return("TOUCH");
+      case AKAPEX_POI_STATUS_MITIGATED:   return("MIT");
+      case AKAPEX_POI_STATUS_INVALIDATED: return("INVAL");
+      case AKAPEX_POI_STATUS_EXPIRED:     return("EXP");
+      case AKAPEX_POI_STATUS_ARCHIVED:    return("ARCH");
+      default:                            return("DISC");
+     }
+  }
+
+//+------------------------------------------------------------------+
+void CAKapexUIManager::CycleTimeframeFilter()
+  {
+   if(m_state==NULL)
+      return;
+   const ENUM_TIMEFRAMES options[10]=
+     {
+      PERIOD_CURRENT,PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_M30,
+      PERIOD_H1,PERIOD_H4,PERIOD_D1,PERIOD_W1,PERIOD_MN1
+     };
+   int index=0;
+   for(int i=0; i<10; i++)
+     {
+      if(options[i]==m_state.filterTimeframe)
+        {
+         index=i;
+         break;
+        }
+     }
+   index=(index+1)%10;
+   m_state.SetFilterTimeframe(options[index]);
+  }
+
+//+------------------------------------------------------------------+
+void CAKapexUIManager::CycleDirectionFilter()
+  {
+   if(m_state==NULL)
+      return;
+   const int options[5]={-1,0,1,2,3};
+   int index=0;
+   for(int i=0; i<5; i++)
+     {
+      if(options[i]==m_state.filterDirection)
+        {
+         index=i;
+         break;
+        }
+     }
+   index=(index+1)%5;
+   m_state.SetFilterDirection(options[index]);
+  }
+
+//+------------------------------------------------------------------+
+void CAKapexUIManager::CycleStatusFilter()
+  {
+   if(m_state==NULL)
+      return;
+   const int options[8]={-1,0,2,3,4,5,6,1};
+   int index=0;
+   for(int i=0; i<8; i++)
+     {
+      if(options[i]==m_state.filterStatus)
+        {
+         index=i;
+         break;
+        }
+     }
+   index=(index+1)%8;
+   m_state.SetFilterStatus(options[index]);
+  }
+
+//+------------------------------------------------------------------+
+void CAKapexUIManager::FocusPoi(const long poiId)
+  {
+   if(m_pois==NULL || m_state==NULL || poiId<=0)
+      return;
+
+   AKapexPoi poi;
+   if(!m_pois.GetPoiById(poiId,poi))
+      return;
+
+   int visibleBars=(int)ChartGetInteger(m_chartId,CHART_VISIBLE_BARS,0);
+   if(visibleBars<10)
+      visibleBars=50;
+
+   const int shift=iBarShift(m_state.symbol,m_state.timeframe,poi.timeStart,false);
+   if(shift<0)
+      return;
+
+   const int navigation=shift-(visibleBars/2);
+   if(navigation>0)
+      ChartNavigate(m_chartId,CHART_CURRENT_POS,navigation);
+   else
+      ChartNavigate(m_chartId,CHART_END,0);
+  }
+
+//+------------------------------------------------------------------+
+string CAKapexUIManager::LineageText(const AKapexPoi &poi)
+  {
+   string chain=AKapexPoiTimeframeText(poi.timeframe);
+   long parentId=poi.parentId;
+   int depth=0;
+
+   while(parentId>0 && depth<8 && m_pois!=NULL)
+     {
+      AKapexPoi parent;
+      if(!m_pois.GetPoiById(parentId,parent))
+         break;
+      chain=AKapexPoiTimeframeText(parent.timeframe)+" > "+chain;
+      parentId=parent.parentId;
+      depth++;
+     }
+
+   if(depth==0)
+      chain=chain+" (Root)";
+   return(chain);
+  }
+
+//+------------------------------------------------------------------+
 void CAKapexUIManager::UpdateTabData()
   {
    ClearRows();
@@ -571,6 +875,7 @@ void CAKapexUIManager::UpdateTabData()
                                            m_state.filterTimeframe,
                                            m_state.filterDirection,
                                            m_state.filterStatus);
+   m_visiblePoiCount=count;
 
    if(m_state.activeTab==AKAPEX_TAB_OVERVIEW)
      {
@@ -597,42 +902,52 @@ void CAKapexUIManager::UpdateTabData()
 
    if(m_state.activeTab==AKAPEX_TAB_ATLAS)
      {
-      int shortCount=0;
-      int shortDemo=0;
-      int intradayCount=0;
-      int intradayDemo=0;
-      int higherCount=0;
-      int higherDemo=0;
-      for(int i=0; i<count; i++)
+      if(count<=0)
         {
-         const ENUM_TIMEFRAMES tf=pois[i].timeframe;
-         if(tf==PERIOD_M1 || tf==PERIOD_M5 || tf==PERIOD_M15)
-           {
-            shortCount++;
-            if(pois[i].isDemoData)
-               shortDemo++;
-           }
-         else if(tf==PERIOD_M30 || tf==PERIOD_H1 || tf==PERIOD_H4)
-           {
-            intradayCount++;
-            if(pois[i].isDemoData)
-               intradayDemo++;
-           }
-         else
-           {
-            higherCount++;
-            if(pois[i].isDemoData)
-               higherDemo++;
-           }
+         AddRow("No POIs","Adjust filters",m_theme.textMuted,m_theme.textMuted);
+         return;
         }
 
-      AddRow("Short",IntegerToString(shortCount)+SourceSuffix(shortCount,shortDemo),
-             m_theme.info,m_theme.textPrimary);
-      AddRow("Intraday",IntegerToString(intradayCount)+SourceSuffix(intradayCount,intradayDemo),
-             m_theme.info,m_theme.textPrimary);
-      AddRow("Higher",IntegerToString(higherCount)+SourceSuffix(higherCount,higherDemo),
-             m_theme.info,m_theme.textPrimary);
-      AddRow("Selected",SelectedPoiText(pois,count),m_theme.accent,m_theme.textPrimary);
+      const int rows=(count<AKAPEX_CONTENT_ROWS ? count : AKAPEX_CONTENT_ROWS);
+
+      int selectedIndex=-1;
+      for(int i=0; i<count; i++)
+        {
+         if(pois[i].id==m_state.selectedPoiId)
+           {
+            selectedIndex=i;
+            break;
+           }
+        }
+      if(selectedIndex>0)
+        {
+         AKapexPoi swap=pois[0];
+         pois[0]=pois[selectedIndex];
+         pois[selectedIndex]=swap;
+        }
+
+      for(int i=0; i<rows; i++)
+        {
+         color accent=m_theme.info;
+         if(pois[i].direction==AKAPEX_DIRECTION_BULLISH)
+            accent=m_theme.bull;
+         else if(pois[i].direction==AKAPEX_DIRECTION_BEARISH)
+            accent=m_theme.bear;
+         else if(pois[i].direction==AKAPEX_DIRECTION_MIXED)
+            accent=m_theme.warning;
+
+         const bool selected=(pois[i].id==m_state.selectedPoiId);
+         const string key=AKapexPoiTimeframeText(pois[i].timeframe);
+         string value=AKapexPoiTypeText(pois[i].type)+" · "+
+                      AKapexPoiStatusText(pois[i].status)+
+                      (pois[i].isDemoData ? " · DEMO" : " · LIVE");
+         if(selected)
+            value="> "+value;
+
+         AddRow(key,value,selected ? m_theme.accent : accent,
+                selected ? m_theme.accent : m_theme.textPrimary);
+         m_rowPoiId[m_rowCount-1]=pois[i].id;
+        }
       return;
      }
 
@@ -701,6 +1016,21 @@ void CAKapexUIManager::HandleClick(const string objectName)
       m_state.ToggleTheme();
       handled=true;
      }
+   else if(objectName==m_registry.MakeName("btn_filter_tf"))
+     {
+      CycleTimeframeFilter();
+      handled=true;
+     }
+   else if(objectName==m_registry.MakeName("btn_filter_dir"))
+     {
+      CycleDirectionFilter();
+      handled=true;
+     }
+   else if(objectName==m_registry.MakeName("btn_filter_status"))
+     {
+      CycleStatusFilter();
+      handled=true;
+     }
    else if(objectName==m_registry.MakeName("tab_overview"))
      {
       m_state.SetActiveTab(AKAPEX_TAB_OVERVIEW);
@@ -715,6 +1045,24 @@ void CAKapexUIManager::HandleClick(const string objectName)
      {
       m_state.SetActiveTab(AKAPEX_TAB_EVENTS);
       handled=true;
+     }
+   else
+     {
+      for(int i=0; i<AKAPEX_CONTENT_ROWS; i++)
+        {
+         const string index=IntegerToString(i);
+         if(objectName==m_registry.MakeName("row_key_"+index) ||
+            objectName==m_registry.MakeName("row_value_"+index))
+           {
+            if(m_state.activeTab==AKAPEX_TAB_ATLAS && m_rowPoiId[i]>0)
+              {
+               m_state.SetSelectedPoiId(m_rowPoiId[i]);
+               FocusPoi(m_rowPoiId[i]);
+               handled=true;
+              }
+            break;
+           }
+        }
      }
 
    if(handled)
@@ -735,6 +1083,14 @@ void CAKapexUIManager::HandleKey(const long key)
       m_state.SetActiveTab(AKAPEX_TAB_ATLAS);
    else if(key==51)     // 3
       m_state.SetActiveTab(AKAPEX_TAB_EVENTS);
+   else if(key==70)     // F
+      CycleTimeframeFilter();
+   else if(key==71)     // G
+      CycleDirectionFilter();
+   else if(key==72)     // H
+      CycleStatusFilter();
+   else if(key==82)     // R
+      m_state.ResetFilters();
   }
 
 #endif // AKAPEX_UI_MANAGER_MQH

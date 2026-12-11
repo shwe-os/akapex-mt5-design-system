@@ -42,6 +42,18 @@ Run this checklist in the actual MetaTrader 5 terminal after compiling the demo 
 - [ ] A symbol with insufficient history falls back to demo data.
 - [ ] Touched/mitigated/invalidated states update on the timer without a full rescan.
 
+## Phase 3 Atlas browser
+
+- [ ] Atlas tab label shows the filtered POI count.
+- [ ] Atlas rows show timeframe, type, status, and `LIVE` / `DEMO`.
+- [ ] The selected POI is shown first with a `>` marker.
+- [ ] `TF`, `DIR`, and `STAT` footer filters cycle correctly.
+- [ ] Hotkeys `F`, `G`, `H`, and `R` work when the chart is focused.
+- [ ] Clicking an Atlas row selects the POI and updates the inspector.
+- [ ] Selecting a POI focuses the chart near its time.
+- [ ] Inspector shows ID, symbol/timeframe, type, direction, status, price high/low/mid, and lineage.
+- [ ] Inspector hides on Overview/Events or when no POI is selected.
+
 ## Visual quality
 
 - [ ] Test chart widths around 1024, 1280, 1440, and 1920 pixels.
