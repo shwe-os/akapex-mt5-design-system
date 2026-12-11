@@ -18,6 +18,8 @@ public:
    int               Count();
    bool              AddPoi(const AKapexPoi &poi);
    bool              GetPoiById(const long id,AKapexPoi &out);
+   int               CopyAll(AKapexPoi &out[]);
+   void              ReplaceAll(const AKapexPoi &pois[],const int count);
    int               CopyFilteredPois(AKapexPoi &out[],
                                       const string filterSymbol="",
                                       const ENUM_TIMEFRAMES filterTimeframe=PERIOD_CURRENT,
@@ -75,6 +77,24 @@ bool CAKapexPoiRepository::GetPoiById(const long id,AKapexPoi &out)
         }
      }
    return(false);
+  }
+
+//+------------------------------------------------------------------+
+int CAKapexPoiRepository::CopyAll(AKapexPoi &out[])
+  {
+   const int total=ArraySize(m_pois);
+   ArrayResize(out,total);
+   for(int i=0; i<total; i++)
+      out[i]=m_pois[i];
+   return(total);
+  }
+
+//+------------------------------------------------------------------+
+void CAKapexPoiRepository::ReplaceAll(const AKapexPoi &pois[],const int count)
+  {
+   ArrayResize(m_pois,MathMax(0,count));
+   for(int i=0; i<count; i++)
+      m_pois[i]=pois[i];
   }
 
 //+------------------------------------------------------------------+

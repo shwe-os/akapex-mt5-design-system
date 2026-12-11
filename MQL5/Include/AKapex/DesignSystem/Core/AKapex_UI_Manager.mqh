@@ -77,6 +77,7 @@ private:
                                   const color valueColor);
    void                    UpdateTabData();
    string                  SelectedPoiText(const AKapexPoi &pois[],const int count);
+   string                  SourceSuffix(const int count,const int demoCount);
 
    string                  FitText(const string text,
                                    const int pixelWidth,
@@ -546,6 +547,18 @@ string CAKapexUIManager::SelectedPoiText(const AKapexPoi &pois[],const int count
   }
 
 //+------------------------------------------------------------------+
+string CAKapexUIManager::SourceSuffix(const int count,const int demoCount)
+  {
+   if(count<=0)
+      return("");
+   if(demoCount==count)
+      return(" demo");
+   if(demoCount==0)
+      return(" live");
+   return(" mixed");
+  }
+
+//+------------------------------------------------------------------+
 void CAKapexUIManager::UpdateTabData()
   {
    ClearRows();
@@ -561,32 +574,64 @@ void CAKapexUIManager::UpdateTabData()
 
    if(m_state.activeTab==AKAPEX_TAB_OVERVIEW)
      {
+      int demoCount=0;
+      for(int i=0; i<count; i++)
+        {
+         if(pois[i].isDemoData)
+            demoCount++;
+        }
+      string source="No POIs";
+      if(count>0 && demoCount==0)
+         source="Live detector";
+      else if(count>0 && demoCount==count)
+         source="Demo repository";
+      else if(count>0)
+         source="Mixed data";
+
       AddRow("POI map","M1 - MN1",m_theme.accent,m_theme.textPrimary);
       AddRow("Bands",IntegerToString(count),m_theme.info,m_theme.textPrimary);
       AddRow("Selected",SelectedPoiText(pois,count),m_theme.info,m_theme.textPrimary);
-      AddRow("Source","Demo repository",m_theme.info,m_theme.textPrimary);
+      AddRow("Source",source,m_theme.info,m_theme.textPrimary);
       return;
      }
 
    if(m_state.activeTab==AKAPEX_TAB_ATLAS)
      {
       int shortCount=0;
+      int shortDemo=0;
       int intradayCount=0;
+      int intradayDemo=0;
       int higherCount=0;
+      int higherDemo=0;
       for(int i=0; i<count; i++)
         {
          const ENUM_TIMEFRAMES tf=pois[i].timeframe;
          if(tf==PERIOD_M1 || tf==PERIOD_M5 || tf==PERIOD_M15)
+           {
             shortCount++;
+            if(pois[i].isDemoData)
+               shortDemo++;
+           }
          else if(tf==PERIOD_M30 || tf==PERIOD_H1 || tf==PERIOD_H4)
+           {
             intradayCount++;
+            if(pois[i].isDemoData)
+               intradayDemo++;
+           }
          else
+           {
             higherCount++;
+            if(pois[i].isDemoData)
+               higherDemo++;
+           }
         }
 
-      AddRow("Short",IntegerToString(shortCount)+" demo",m_theme.info,m_theme.textPrimary);
-      AddRow("Intraday",IntegerToString(intradayCount)+" demo",m_theme.info,m_theme.textPrimary);
-      AddRow("Higher",IntegerToString(higherCount)+" demo",m_theme.info,m_theme.textPrimary);
+      AddRow("Short",IntegerToString(shortCount)+SourceSuffix(shortCount,shortDemo),
+             m_theme.info,m_theme.textPrimary);
+      AddRow("Intraday",IntegerToString(intradayCount)+SourceSuffix(intradayCount,intradayDemo),
+             m_theme.info,m_theme.textPrimary);
+      AddRow("Higher",IntegerToString(higherCount)+SourceSuffix(higherCount,higherDemo),
+             m_theme.info,m_theme.textPrimary);
       AddRow("Selected",SelectedPoiText(pois,count),m_theme.accent,m_theme.textPrimary);
       return;
      }

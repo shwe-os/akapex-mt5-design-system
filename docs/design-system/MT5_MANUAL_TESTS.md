@@ -30,6 +30,18 @@ Run this checklist in the actual MetaTrader 5 terminal after compiling the demo 
 - [ ] Manually draw a line or rectangle; remove EA; manual object remains.
 - [ ] Reattach EA; objects are recreated without duplicates.
 
+## Phase 2 engine
+
+- [ ] `InpEnableRealDetection = true` produces live POIs on a symbol with sufficient H4/H1/M15 history.
+- [ ] Overview Source reports `Live detector` when real POIs are present.
+- [ ] Atlas counts report `live` when real POIs are present.
+- [ ] Selected POI uses a thicker outline and `*` label suffix.
+- [ ] Labels do not stack on top of one another in dense POI clusters.
+- [ ] A new bar triggers detection; ticks between bar opens do not rebuild the UI.
+- [ ] `InpEnableRealDetection = false` falls back to the demo repository.
+- [ ] A symbol with insufficient history falls back to demo data.
+- [ ] Touched/mitigated/invalidated states update on the timer without a full rescan.
+
 ## Visual quality
 
 - [ ] Test chart widths around 1024, 1280, 1440, and 1920 pixels.

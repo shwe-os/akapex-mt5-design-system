@@ -15,6 +15,7 @@ private:
    long              m_chartId;
    bool              m_visible;
    bool              m_created;
+   long              m_renderedIds[];
 
    bool              EnsureRectangle(CAKapexObjectRegistry &registry,
                                      const string suffix,
@@ -54,6 +55,7 @@ CAKapexChartRenderer::CAKapexChartRenderer()
    m_chartId=0;
    m_visible=false;
    m_created=false;
+   ArrayResize(m_renderedIds,0);
   }
 
 //+------------------------------------------------------------------+
@@ -64,6 +66,7 @@ bool CAKapexChartRenderer::Init(const long chartId)
    m_chartId=chartId;
    m_visible=true;
    m_created=false;
+   ArrayResize(m_renderedIds,0);
    return(true);
   }
 
@@ -156,7 +159,7 @@ bool CAKapexChartRenderer::EnsureText(CAKapexObjectRegistry &registry,
    ObjectSetString(m_chartId,name,OBJPROP_FONT,"Segoe UI");
    ObjectSetInteger(m_chartId,name,OBJPROP_FONTSIZE,MathMax(7,fontSize));
    ObjectSetInteger(m_chartId,name,OBJPROP_COLOR,textColor);
-   ObjectSetInteger(m_chartId,name,OBJPROP_ANCHOR,ANCHOR_RIGHT_LOWER);
+   ObjectSetInteger(m_chartId,name,OBJPROP_ANCHOR,ANCHOR_LEFT_LOWER);
    ObjectSetInteger(m_chartId,name,OBJPROP_BACK,false);
    ObjectSetInteger(m_chartId,name,OBJPROP_SELECTABLE,false);
    ObjectSetInteger(m_chartId,name,OBJPROP_SELECTED,false);
@@ -179,8 +182,55 @@ bool CAKapexChartRenderer::Render(CAKapexObjectRegistry &registry,
    if(m_chartId==0)
       return(false);
 
-   const ENUM_TIMEFRAMES chartPeriod=ChartPeriod(m_chartId);
-   const int chartPeriodSeconds=PeriodSeconds(chartPeriod);
+   long currentIds[];
+   ArrayResize(currentIds,count);
+   for(int i=0; i<count; i++)
+      currentIds[i]=pois[i].id;
+
+   //--- Remove objects for POIs that disappeared in the latest scan.
+   const int previousCount=ArraySize(m_renderedIds);
+   for(int p=0; p<previousCount; p++)
+     {
+      bool stillExists=false;
+      for(int c=0; c<count; c++)
+        {
+         if(currentIds[c]==m_renderedIds[p])
+           {
+            stillExists=true;
+            break;
+           }
+        }
+      if(!stillExists)
+        {
+         const string oldId=IntegerToString(m_renderedIds[p]);
+         registry.DeleteObject(registry.MakeName("poi_"+oldId));
+         registry.DeleteObject(registry.MakeName("poi_label_"+oldId));
+        }
+     }
+
+   double visibleLow=ChartGetDouble(m_chartId,CHART_PRICE_MIN,0);
+   double visibleHigh=ChartGetDouble(m_chartId,CHART_PRICE_MAX,0);
+   if(visibleHigh<=visibleLow || visibleLow<=0.0)
+     {
+      visibleLow=0.0;
+      visibleHigh=0.0;
+      for(int p=0; p<count; p++)
+        {
+         if(pois[p].id<=0)
+            continue;
+         if(visibleLow==0.0 || pois[p].priceLow<visibleLow)
+            visibleLow=pois[p].priceLow;
+         if(pois[p].priceHigh>visibleHigh)
+            visibleHigh=pois[p].priceHigh;
+        }
+     }
+
+   double minLabelGap=(visibleHigh-visibleLow)*0.03;
+   if(minLabelGap<=0.0)
+      minLabelGap=SymbolInfoDouble(ChartSymbol(m_chartId),SYMBOL_POINT)*10.0;
+
+   double usedLabelPrices[];
+   int usedLabelCount=0;
 
    for(int i=0; i<count; i++)
      {
@@ -198,19 +248,47 @@ bool CAKapexChartRenderer::Render(CAKapexObjectRegistry &registry,
                           lineColor,lineWidth))
          return(false);
 
-      datetime labelTime=poi.timeEnd-(datetime)(2*chartPeriodSeconds);
+      datetime labelTime=poi.timeEnd;
       if(labelTime<=poi.timeStart)
          labelTime=poi.timeStart;
+
+      double labelPrice=poi.priceHigh;
+      bool conflict=true;
+      int guard=0;
+      while(conflict && guard<24)
+        {
+         conflict=false;
+         for(int j=0; j<usedLabelCount; j++)
+           {
+            if(MathAbs(labelPrice-usedLabelPrices[j])<minLabelGap)
+              {
+               labelPrice=usedLabelPrices[j]-minLabelGap;
+               conflict=true;
+               break;
+              }
+           }
+         guard++;
+        }
+      if(visibleLow>0.0 && labelPrice<visibleLow)
+         labelPrice=visibleLow+((double)(usedLabelCount%5)*minLabelGap);
+
+      ArrayResize(usedLabelPrices,usedLabelCount+1);
+      usedLabelPrices[usedLabelCount]=labelPrice;
+      usedLabelCount++;
 
       string text=AKapexPoiTimeframeText(poi.timeframe);
       if(poi.id==selectedPoiId)
          text=text+" *";
 
       if(!EnsureText(registry,"poi_label_"+id,
-                     labelTime,poi.priceHigh,
+                     labelTime,labelPrice,
                      text,lineColor,fontSize))
          return(false);
      }
+
+   ArrayResize(m_renderedIds,count);
+   for(int i=0; i<count; i++)
+      m_renderedIds[i]=currentIds[i];
 
    m_created=true;
    return(true);
@@ -220,6 +298,7 @@ bool CAKapexChartRenderer::Render(CAKapexObjectRegistry &registry,
 void CAKapexChartRenderer::Destroy(CAKapexObjectRegistry &registry)
   {
    m_created=false;
+   ArrayResize(m_renderedIds,0);
   }
 
 //+------------------------------------------------------------------+

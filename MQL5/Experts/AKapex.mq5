@@ -11,12 +11,15 @@
 
 input ENUM_AKAPEX_THEME InpInitialTheme = AKAPEX_THEME_DARK;
 input bool             InpShowDemoPOIOverlays = true;
+input bool             InpEnableRealDetection = true;
 
 CAKapexController g_akapex;
 
 int OnInit()
   {
-   if(!g_akapex.Initialize(ChartID(),InpInitialTheme,InpShowDemoPOIOverlays))
+   if(!g_akapex.Initialize(ChartID(),InpInitialTheme,
+                           InpShowDemoPOIOverlays,
+                           InpEnableRealDetection))
      {
       Print("AKapex initialization failed. Error=",GetLastError());
       return INIT_FAILED;

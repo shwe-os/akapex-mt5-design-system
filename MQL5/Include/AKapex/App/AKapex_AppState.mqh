@@ -54,6 +54,7 @@ public:
                                    const int width,const int height);
    void                 SetActiveTab(const ENUM_AKAPEX_TAB tab);
    void                 SetSelectedPoiId(const long id);
+   long                 GetSelectedPoiId();
    void                 SetFilterSymbol(const string sym);
    void                 SetFilterTimeframe(const ENUM_TIMEFRAMES tf);
    void                 SetFilterDirection(const int direction);
@@ -152,6 +153,12 @@ void CAKapexAppState::SetSelectedPoiId(const long id)
    selectedPoiId=id;
    MarkDirty((int)AKAPEX_DIRTY_POI_OVERLAY|(int)AKAPEX_DIRTY_TABLE|
              (int)AKAPEX_DIRTY_INSPECTOR);
+  }
+
+//+------------------------------------------------------------------+
+long CAKapexAppState::GetSelectedPoiId()
+  {
+   return(selectedPoiId);
   }
 
 //+------------------------------------------------------------------+
